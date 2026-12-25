@@ -1,0 +1,433 @@
+use askama::Template;
+use axum::extract::{Form, Path, Query, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
+use serde::Deserialize;
+
+use crate::AppState;
+use crate::comments::{self, Comment};
+use crate::content::{self, Post, Term};
+use crate::error::AppError;
+use crate::feed;
+use crate::i18n::Chrome;
+use crate::media;
+use crate::menus::{self, NavItem};
+use crate::render::markdown_to_html;
+use crate::routes::see_other;
+use crate::settings;
+
+struct HomePost {
+    pub title: String,
+    pub slug: String,
+    pub excerpt_html: String,
+}
+
+#[derive(Template)]
+#[template(path = "index.html")]
+struct IndexTemplate {
+    site_title: String,
+    site_tagline: String,
+    menu_items: Vec<NavItem>,
+    posts: Vec<HomePost>,
+    chrome: Chrome,
+}
+
+#[derive(Template)]
+#[template(path = "single.html")]
+struct SingleTemplate {
+    title: String,
+    slug: String,
+    body_html: String,
+    categories: Vec<Term>,
+    tags: Vec<Term>,
+    fields: Vec<crate::types::Field>,
+    extra_terms: Vec<Term>,
+    comments: Vec<Comment>,
+    comment_notice: String,
+    comment_error: String,
+    comment_name: String,
+    comment_email: String,
+    comment_body: String,
+    reply_to: Option<i64>,
+    site_title: String,
+    menu_items: Vec<NavItem>,
+    chrome: Chrome,
+}
+
+#[derive(Template)]
+#[template(path = "archive.html")]
+struct ArchiveTemplate {
+    site_title: String,
+    heading: String,
+    feed_path: String,
+    menu_items: Vec<NavItem>,
+    posts: Vec<HomePost>,
+    chrome: Chrome,
+}
+
+#[derive(Template)]
+#[template(path = "search.html")]
+struct SearchTemplate {
+    site_title: String,
+    query: String,
+    menu_items: Vec<NavItem>,
+    posts: Vec<HomePost>,
+    chrome: Chrome,
+}
+
+#[derive(Template)]
+#[template(path = "not_found.html")]
+struct NotFoundTemplate {
+    site_title: String,
+    menu_items: Vec<NavItem>,
+    chrome: Chrome,
+}
+
+#[derive(Template)]
+#[template(path = "error.html")]
+pub struct ErrorTemplate {
+    pub site_title: String,
+    pub menu_items: Vec<NavItem>,
+    pub chrome: Chrome,
+}
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+#[derive(Deserialize)]
+pub struct CommentQuery {
+    #[serde(default)]
+    comment: String,
+    #[serde(default)]
+    reply: String,
+}
+
+#[derive(Deserialize)]
+pub struct CommentForm {
+    author_name: String,
+    author_email: String,
+    body: String,
+    #[serde(default)]
+    parent_id: String,
+}
+
+pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+    let posts = content::list_published_posts(&state.pool, 10)
+        .await?
+        .into_iter()
+        .map(home_post)
+        .collect();
+    let site = settings::load(&state.pool).await?;
+    let html = IndexTemplate {
+        site_title: site.title,
+        site_tagline: site.tagline,
+        menu_items: menus::public_nav(&state.pool, "/").await?,
+        posts,
+        chrome: settings::chrome(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html))
+}
+
+pub async fn by_slug(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    Query(query): Query<CommentQuery>,
+) -> Result<Response, AppError> {
+    let Some(post) = content::find_published(&state.pool, &slug).await? else {
+        return not_found(&state).await;
+    };
+    let notice = if query.comment == "pending" {
+        "Comment submitted and awaiting moderation.".into()
+    } else {
+        String::new()
+    };
+    let reply_to = query.reply.parse::<i64>().ok().filter(|id| *id > 0);
+    let reply_to = match reply_to {
+        Some(id) if comments::approved_parent(&state.pool, post.id, id).await? => Some(id),
+        _ => None,
+    };
+    render_single(
+        &state,
+        post,
+        CommentView {
+            notice,
+            error: String::new(),
+            name: "",
+            email: "",
+            body: "",
+            reply_to,
+        },
+    )
+    .await
+}
+
+pub async fn submit_comment(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Path(slug): Path<String>,
+    Form(form): Form<CommentForm>,
+) -> Result<Response, AppError> {
+    let key = crate::routes::operate::client_key(&headers);
+    if !state.limits.allow(
+        "comment",
+        &key,
+        crate::limits::COMMENT_MAX,
+        crate::limits::WINDOW,
+    ) {
+        return Ok(crate::routes::operate::too_many());
+    }
+    let Some(post) = content::find_published(&state.pool, &slug).await? else {
+        return not_found(&state).await;
+    };
+    let parent_id = form
+        .parent_id
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0);
+    match comments::submit(
+        &state.pool,
+        post.id,
+        parent_id,
+        &form.author_name,
+        &form.author_email,
+        &form.body,
+    )
+    .await
+    {
+        Ok(_) => Ok(see_other(&format!("/{slug}?comment=pending"))),
+        Err(AppError::Invalid(msg)) => {
+            render_single(
+                &state,
+                post,
+                CommentView {
+                    notice: String::new(),
+                    error: msg,
+                    name: &form.author_name,
+                    email: &form.author_email,
+                    body: &form.body,
+                    reply_to: parent_id,
+                },
+            )
+            .await
+        }
+        Err(err) => Err(err),
+    }
+}
+
+struct CommentView<'a> {
+    notice: String,
+    error: String,
+    name: &'a str,
+    email: &'a str,
+    body: &'a str,
+    reply_to: Option<i64>,
+}
+
+async fn extra_terms(state: &AppState, post_id: i64) -> Result<Vec<Term>, AppError> {
+    let mut terms = Vec::new();
+    for taxonomy in crate::types::list_taxonomies(&state.pool).await? {
+        terms.extend(content::terms_for_post(&state.pool, post_id, &taxonomy.slug).await?);
+    }
+    Ok(terms)
+}
+
+async fn render_single(
+    state: &AppState,
+    post: Post,
+    view: CommentView<'_>,
+) -> Result<Response, AppError> {
+    let html = SingleTemplate {
+        title: post.title.clone(),
+        slug: post.slug.clone(),
+        body_html: markdown_to_html(&post.body_markdown),
+        categories: content::terms_for_post(&state.pool, post.id, "category").await?,
+        tags: content::terms_for_post(&state.pool, post.id, "tag").await?,
+        fields: crate::types::fields_for(&state.pool, &post.post_type, Some(post.id)).await?,
+        extra_terms: extra_terms(state, post.id).await?,
+        comments: comments::list_approved(&state.pool, post.id).await?,
+        comment_notice: view.notice,
+        comment_error: view.error,
+        comment_name: view.name.to_string(),
+        comment_email: view.email.to_string(),
+        comment_body: view.body.to_string(),
+        reply_to: view.reply_to,
+        site_title: settings::load(&state.pool).await?.title,
+        menu_items: menus::public_nav(&state.pool, &format!("/{}", post.slug)).await?,
+        chrome: settings::chrome(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html).into_response())
+}
+
+pub async fn category(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    archive(state, "category", &slug).await
+}
+
+pub async fn tag(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    archive(state, "tag", &slug).await
+}
+
+pub async fn uploads(
+    State(state): State<AppState>,
+    Path(path): Path<String>,
+) -> Result<Response, AppError> {
+    let Some(item) = media::open_upload(&state.pool, &state.data_dir, &path).await? else {
+        return not_found(&state).await;
+    };
+    let bytes = match tokio::fs::read(&item.disk).await {
+        Ok(bytes) => bytes,
+        Err(_) => return not_found(&state).await,
+    };
+    let mime = HeaderValue::from_str(&item.mime)
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response())
+}
+
+pub async fn feed(State(state): State<AppState>) -> Result<Response, AppError> {
+    let site = settings::load(&state.pool).await?;
+    let posts = content::list_feed_posts(&state.pool, 20).await?;
+    Ok(rss_response(feed::rss(
+        &site.title,
+        &site.tagline,
+        &state.public_url,
+        "/",
+        &posts,
+    )))
+}
+
+pub async fn category_feed(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    term_feed(state, "category", &slug).await
+}
+
+pub async fn tag_feed(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    term_feed(state, "tag", &slug).await
+}
+
+async fn term_feed(state: AppState, taxonomy: &str, slug: &str) -> Result<Response, AppError> {
+    let Some(term) = content::find_term(&state.pool, taxonomy, slug).await? else {
+        return not_found(&state).await;
+    };
+    let site = settings::load(&state.pool).await?;
+    let posts = content::list_feed_for_term(&state.pool, taxonomy, slug).await?;
+    let title = format!("{} · {}", term.name, site.title);
+    let path = format!("/{taxonomy}/{slug}");
+    Ok(rss_response(feed::rss(
+        &title,
+        &site.tagline,
+        &state.public_url,
+        &path,
+        &posts,
+    )))
+}
+
+fn rss_response(xml: String) -> Response {
+    (
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/rss+xml; charset=utf-8"),
+        )],
+        xml,
+    )
+        .into_response()
+}
+
+pub async fn search(
+    State(state): State<AppState>,
+    Query(query): Query<SearchQuery>,
+) -> Result<Html<String>, AppError> {
+    let posts = content::search_published(&state.pool, &query.q)
+        .await?
+        .into_iter()
+        .map(home_post)
+        .collect();
+    let html = SearchTemplate {
+        site_title: settings::load(&state.pool).await?.title,
+        query: query.q,
+        menu_items: menus::public_nav(&state.pool, "/search").await?,
+        posts,
+        chrome: settings::chrome(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html))
+}
+
+pub fn error_page() -> Result<Html<String>, AppError> {
+    let html = ErrorTemplate {
+        site_title: settings::DEFAULT_TITLE.into(),
+        menu_items: menus::fallback_nav(),
+        chrome: crate::i18n::chrome("en", String::new()),
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html))
+}
+
+async fn archive(state: AppState, taxonomy: &str, slug: &str) -> Result<Response, AppError> {
+    let Some(term) = content::find_term(&state.pool, taxonomy, slug).await? else {
+        return not_found(&state).await;
+    };
+    let posts = content::list_published_for_term(&state.pool, taxonomy, slug)
+        .await?
+        .into_iter()
+        .map(home_post)
+        .collect();
+    let heading = if taxonomy == "tag" {
+        format!("Tag: {}", term.name)
+    } else {
+        format!("Category: {}", term.name)
+    };
+    let html = ArchiveTemplate {
+        site_title: settings::load(&state.pool).await?.title,
+        heading,
+        feed_path: format!("/{taxonomy}/{slug}/feed"),
+        menu_items: menus::public_nav(&state.pool, &format!("/{taxonomy}/{slug}")).await?,
+        posts,
+        chrome: settings::chrome(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html).into_response())
+}
+
+pub async fn missing(State(state): State<AppState>) -> Result<Response, AppError> {
+    not_found(&state).await
+}
+
+async fn not_found(state: &AppState) -> Result<Response, AppError> {
+    let html = NotFoundTemplate {
+        site_title: settings::load(&state.pool).await?.title,
+        menu_items: menus::public_nav(&state.pool, "").await?,
+        chrome: settings::chrome(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok((StatusCode::NOT_FOUND, Html(html)).into_response())
+}
+
+fn home_post(post: Post) -> HomePost {
+    HomePost {
+        title: post.title,
+        slug: post.slug,
+        excerpt_html: markdown_to_html(&post.excerpt),
+    }
+}

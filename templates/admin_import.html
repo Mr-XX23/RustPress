@@ -1,0 +1,29 @@
+{% extends "admin_base.html" %}
+{% block title %}Import{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Import and export</h1>
+      <p class="muted">Export posts, pages, users, and terms as WXR. Imported users get a random password.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Export</h2>
+    <p><a href="/admin/export">Download WXR</a></p>
+  </section>
+  <form class="panel" method="post" action="/admin/import" enctype="multipart/form-data">
+    <h2>Import WXR</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="file">WXR file</label>
+      <input id="file" name="file" type="file" accept=".xml,.wxr,text/xml,application/xml" required>
+    </div>
+    <p><button type="submit">Import</button></p>
+  </form>
+{% endblock %}

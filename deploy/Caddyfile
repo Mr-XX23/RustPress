@@ -1,0 +1,11 @@
+# Terminate HTTPS and proxy to RustPress on localhost.
+# Set RUSTPRESS_PUBLIC_URL=https://example.com so session cookies are Secure.
+
+example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8080 {
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

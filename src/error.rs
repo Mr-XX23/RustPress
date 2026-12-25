@@ -5,6 +5,10 @@ use axum::response::{IntoResponse, Response};
 pub enum AppError {
     #[error("{0}")]
     Config(String),
+    #[error("{0}")]
+    Auth(String),
+    #[error("{0}")]
+    Invalid(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -17,7 +21,13 @@ pub enum AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        if let AppError::Invalid(msg) = &self {
+            return (StatusCode::BAD_REQUEST, msg.clone()).into_response();
+        }
         tracing::error!(error = %self, "request failed");
-        (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
+        match crate::routes::public::error_page() {
+            Ok(html) => (StatusCode::INTERNAL_SERVER_ERROR, html).into_response(),
+            Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response(),
+        }
     }
 }

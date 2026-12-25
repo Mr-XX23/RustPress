@@ -1,0 +1,42 @@
+{% extends "admin_base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Users</h1>
+      <p class="muted">Create subscriber, contributor, author, editor, and admin accounts.</p>
+    </div>
+    <a class="button" href="/admin/users/new">Add user</a>
+  </div>
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="users-table-caption">
+    <table>
+      <caption class="visually-hidden" id="users-table-caption">Users</caption>
+      <thead>
+        <tr>
+          <th scope="col">Login</th>
+          <th scope="col">Email</th>
+          <th scope="col">Role</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <th scope="row">{{ item.login }}</th>
+          <td data-label="Email">{{ item.email }}</td>
+          <td data-label="Role"><span class="badge">{{ item.role }}</span></td>
+          <td data-label="Actions">
+            <div class="row-actions">
+              <a class="button button-secondary" href="/admin/users/{{ item.id }}">Edit<span class="visually-hidden"> {{ item.login }}</span></a>
+              <form method="post" action="/admin/users/{{ item.id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="danger" type="submit">Delete<span class="visually-hidden"> {{ item.login }}</span></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

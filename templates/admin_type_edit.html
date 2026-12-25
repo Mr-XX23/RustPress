@@ -1,0 +1,46 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">Custom fields and taxonomy terms save with the item.</p>
+    </div>
+  </div>
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="panel" method="post" action="{{ action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="title">Title</label>
+      <input id="title" name="title" value="{{ title }}" required>
+    </div>
+    <div class="field">
+      <label for="slug">Slug</label>
+      <input id="slug" name="slug" value="{{ slug }}">
+    </div>
+    <div class="field">
+      <label for="body_markdown">Body</label>
+      <textarea id="body_markdown" name="body_markdown" rows="12">{{ body_markdown }}</textarea>
+    </div>
+    <fieldset class="choice-list">
+      <legend>Status</legend>
+      <label><input type="radio" name="status" value="draft"{% if status == "draft" %} checked{% endif %}> Draft</label>
+      <label><input type="radio" name="status" value="published"{% if status == "published" %} checked{% endif %}> Published</label>
+    </fieldset>
+    {% for field in fields %}
+    <div class="field">
+      <label for="field-{{ field.key }}">{{ field.label }}</label>
+      <input id="field-{{ field.key }}" name="field_{{ field.key }}" value="{{ field.value }}">
+    </div>
+    {% endfor %}
+    {% for taxonomy in taxonomies %}
+    <div class="field">
+      <label for="tax-{{ taxonomy.slug }}">{{ taxonomy.label }}</label>
+      <input id="tax-{{ taxonomy.slug }}" name="tax_{{ taxonomy.slug }}" value="{{ taxonomy.value }}">
+    </div>
+    {% endfor %}
+    <p><button type="submit">Save</button></p>
+  </form>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">Create, edit, publish, or trash {{ heading|lower }}.</p>
+    </div>
+    <a class="button" href="{{ new_href }}">Add new</a>
+  </div>
+  {% if items.is_empty() %}
+  <div class="empty-state">
+    <h2>Nothing here yet</h2>
+    <p class="muted">Add the first item to get started.</p>
+    <p><a class="button" href="{{ new_href }}">Add new</a></p>
+  </div>
+  {% else %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="content-table-caption">
+    <table>
+      <caption class="visually-hidden" id="content-table-caption">{{ heading }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Title</th>
+          <th scope="col">Status</th>
+          <th scope="col">Slug</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <th scope="row">{{ item.title }}</th>
+          <td data-label="Status"><span class="badge {{ item.status }}">{{ item.status }}</span></td>
+          <td data-label="Slug"><code>/{{ item.slug }}</code></td>
+          <td data-label="Actions">
+            <div class="row-actions">
+              <a class="button button-secondary" href="/admin/{{ item.post_type }}s/{{ item.id }}">Edit<span class="visually-hidden"> {{ item.title }}</span></a>
+              {% if item.status == "published" %}
+              <a class="button button-secondary" href="/{{ item.slug }}">View<span class="visually-hidden"> {{ item.title }}</span></a>
+              {% endif %}
+              {% if item.status != "trash" %}
+              <form method="post" action="/admin/{{ item.post_type }}s/{{ item.id }}/trash">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="danger" type="submit">Trash<span class="visually-hidden"> {{ item.title }}</span></button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+{% endblock %}

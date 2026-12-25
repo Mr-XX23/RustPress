@@ -19,7 +19,7 @@ Browser / API client
         <- HTML / JSON / redirect
 ```
 
-Admin stays server-rendered. A JS editor may appear in R4. The server remains the source of truth.
+Admin stays server-rendered. Default CSS and a little progressive JS ship in the binary. A JS editor may appear in R4. The server remains the source of truth. No SPA framework.
 
 ## Why this shape
 
@@ -132,7 +132,9 @@ Templates receive already-loaded data. Templates do not query the database.
 
 Markdown → HTML → sanitize → insert into template.
 
-Theme lookup (R2): `themes/{active}/` then `themes/default/`.
+R1 UI is the compiled Askama templates plus `/static/app.css` and `/static/app.js`. Those files are embedded in the binary.
+
+Theme lookup (R2): `themes/{active}/` then `themes/default/`. R2 themes restyle the same screens; they do not replace the admin shell.
 
 ## Auth
 
@@ -182,8 +184,8 @@ WASM modules with a narrow host API: read published content, register a hook, ad
 | `RUSTPRESS_BIND` | `127.0.0.1:8080` | R1 |
 | `RUSTPRESS_DATA` | `./data` | R1 |
 | `RUSTPRESS_DATABASE` | `./data/rustpress.db` | R1; Postgres URL in R3 |
-| `RUSTPRESS_SESSION_SECRET` | required outside localhost | R1 |
-| `RUSTPRESS_PUBLIC_URL` | `http://127.0.0.1:8080` | R2 feeds/mail |
+| `RUSTPRESS_SESSION_SECRET` | unused in R1; reserved for signed cookies | R1 |
+| `RUSTPRESS_PUBLIC_URL` | `http://127.0.0.1:8080` | R1 cookies; R2 feeds/mail |
 | `RUSTPRESS_SMTP_*` | unset | R2 |
 
 Env is enough. A config file may be added in R5 if operators need it; env still wins.

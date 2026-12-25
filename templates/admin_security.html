@@ -1,0 +1,48 @@
+{% extends "admin_base.html" %}
+{% block title %}Security{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Security</h1>
+      <p class="muted">Optional TOTP two-factor sign-in for admin accounts.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Two-factor sign-in</h2>
+    {% if totp_on %}
+    <p>Two-factor sign-in is <strong>enabled</strong> for your account.</p>
+    <form method="post" action="/admin/security/disable">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="password">Current password</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <p><button class="secondary" type="submit">Turn off two-factor</button></p>
+    </form>
+    {% elif !pending_secret.is_empty() %}
+    <p>Scan this URI or enter the secret manually in your authenticator app:</p>
+    <p><code>{{ pending_secret }}</code></p>
+    <p class="hint"><a href="{{ provisioning_uri }}">Open otpauth link</a></p>
+    <form method="post" action="/admin/security/confirm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="code">Verification code</label>
+        <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" required>
+      </div>
+      <p><button type="submit">Confirm and enable</button></p>
+    </form>
+    {% else %}
+    <p>Two-factor sign-in is off.</p>
+    <form method="post" action="/admin/security">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p><button type="submit">Start setup</button></p>
+    </form>
+    {% endif %}
+  </section>
+{% endblock %}

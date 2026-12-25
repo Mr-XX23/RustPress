@@ -1,0 +1,31 @@
+#[derive(Clone, Debug)]
+pub struct Chrome {
+    pub lang: String,
+    pub search: String,
+    pub rss: String,
+    pub published_with: String,
+    pub widget: String,
+}
+
+pub fn chrome(locale: &str, widget: String) -> Chrome {
+    let spanish = locale == "es";
+    Chrome {
+        lang: if spanish { "es".into() } else { "en".into() },
+        search: if spanish {
+            "Buscar".into()
+        } else {
+            "Search".into()
+        },
+        rss: "RSS".into(),
+        published_with: if spanish {
+            "Publicado con RustPress.".into()
+        } else {
+            "Published with RustPress.".into()
+        },
+        widget,
+    }
+}
+
+pub fn valid_locale(locale: &str) -> bool {
+    matches!(locale, "en" | "es")
+}

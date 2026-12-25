@@ -1,0 +1,26 @@
+{% extends "admin_base.html" %}
+{% block title %}Themes{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Themes</h1>
+      <p class="muted">The active theme restyles the public site. Admin screens stay the same.</p>
+    </div>
+  </div>
+  {% if saved %}
+  <p class="notice" role="status">Theme saved.</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="panel" method="post" action="/admin/themes">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset class="choice-list">
+      <legend>Active theme</legend>
+      {% for theme in themes %}
+      <label><input type="radio" name="theme" value="{{ theme.slug }}"{% if theme.active %} checked{% endif %}> {{ theme.slug }}</label>
+      {% endfor %}
+    </fieldset>
+    <p><button type="submit">Save theme</button></p>
+  </form>
+{% endblock %}

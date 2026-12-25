@@ -1,0 +1,28 @@
+{% extends "public_base.html" %}
+{% block title %}Search · {{ site_title }}{% endblock %}
+{% block content %}
+  <section class="hero">
+    <h1>Search</h1>
+    {% if query.is_empty() %}
+    <p>Enter a word from a published post title or body.</p>
+    {% else %}
+    <p>Results for “{{ query }}”.</p>
+    {% endif %}
+  </section>
+  {% if !query.is_empty() && posts.is_empty() %}
+  <div class="empty-state">
+    <h2>No matches</h2>
+    <p class="muted">Try a different search.</p>
+  </div>
+  {% endif %}
+  {% if !posts.is_empty() %}
+  <div class="post-list">
+    {% for post in posts %}
+    <article class="post-card">
+      <h2><a href="/{{ post.slug }}">{{ post.title }}</a></h2>
+      <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endblock %}

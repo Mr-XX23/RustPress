@@ -17,7 +17,7 @@ Each table is tagged with the release that introduces it. Do not create later ta
 | key | TEXT PK | |
 | value | TEXT | |
 
-Phase 1 writes `schema_phase = 1`. Later phases may update this or drop the table once real content tables exist.
+Phase 1 writes `schema_phase = 1`. Phase 2 sets it to `2`. Phase 3 sets it to `3`. Phase 4 sets it to `4`. Phase 5 sets it to `5`. Phase 6 sets it to `6`. Phase 7 sets it to `7`. Phase 9 sets it to `9`. Phase 10 sets it to `10`. Phase 11 sets it to `11`. Phase 12 sets it to `12`. Phase 13 sets it to `13`. Phase 14 sets it to `14`. Phase 15 sets it to `15`. Phase 19 sets it to `19`. Phase 20 sets it to `20`. Later phases may update this or drop the table once real content tables exist.
 
 SQLx also creates its own `_sqlx_migrations` table.
 
@@ -120,10 +120,14 @@ Primary key `(post_id, term_id)`.
 - status adds `scheduled`
 - `scheduled_at` TEXT NULL
 
+### `posts_fts`
+
+SQLite FTS5 index of `posts.title` and `posts.body_markdown`. Triggers keep it in sync. Search joins it and returns published posts only.
+
 ### `comments` changes
 
 - `parent_id` INTEGER NULL FK comments
-- `user_id` INTEGER NULL FK users
+- `user_id` stays unused until logged-in comments exist
 
 ### `media` changes
 
@@ -201,6 +205,16 @@ Primary key `(post_id, term_id)`.
 | slug | TEXT PK |
 | label | TEXT |
 | public | INTEGER |
+
+### `post_type_fields`
+
+| Column | Type |
+|---|---|
+| type_slug | TEXT FK post_types |
+| key | TEXT |
+| label | TEXT |
+
+Primary key `(type_slug, key)`.
 
 ### `post_meta`
 

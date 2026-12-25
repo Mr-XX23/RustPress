@@ -33,6 +33,8 @@ Admin CRUD, draft/publish/trash, public home/single/page/404, slug permalinks.
 
 Done when: a published post is visible on `/` and `/{slug}`; a draft is not.
 
+After Phase 3, the default UI is the modern public site and sidebar admin. Later phases reuse that shell.
+
 ### Phase 4 — Taxonomy and search
 
 Categories, tags, archives, `/search?q=`.
@@ -51,9 +53,9 @@ Public comments pending by default, moderation, user CRUD, role checks.
 
 Done when: a visitor comment stays hidden until approved; an author cannot edit another author’s post.
 
-### Phase 7 — Settings and default theme
+### Phase 7 — Settings
 
-Site title, tagline, default templates, basic CSS.
+Site title and tagline. The public and admin UI already ships with the default templates.
 
 Done when: changing the site title shows on the public home page.
 

@@ -1,0 +1,65 @@
+{% extends "admin_base.html" %}
+{% block title %}Plugins{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Plugins</h1>
+      <p class="muted">WASM modules run on internal hooks. Publish runs: {{ publish_runs }}.</p>
+    </div>
+  </div>
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Installed</h2>
+    {% if items.is_empty() %}
+    <p class="muted">No plugins yet.</p>
+    {% else %}
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Id</th><th>Version</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td><code>{{ item.id }}</code></td>
+          <td>{{ item.version }}</td>
+          <td>{% if item.enabled %}Enabled{% else %}Disabled{% endif %}</td>
+          <td>
+            <form method="post" action="{% if item.enabled %}/admin/plugins/{{ item.id }}/disable{% else %}/admin/plugins/{{ item.id }}/enable{% endif %}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="secondary" type="submit">{% if item.enabled %}Disable{% else %}Enable{% endif %}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Install WASM plugin</h2>
+    <p class="hint">Plugins must export <code>on_publish</code> (and optionally other hook names). Max 2&nbsp;MiB.</p>
+    <form method="post" action="/admin/plugins" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="plugin_id">Plugin id</label>
+        <input id="plugin_id" name="plugin_id" required pattern="[a-z0-9-]+" autocapitalize="none">
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" required>
+      </div>
+      <div class="field">
+        <label for="version">Version</label>
+        <input id="version" name="version" value="0.1.0" required>
+      </div>
+      <div class="field">
+        <label for="wasm">WASM file</label>
+        <input id="wasm" name="wasm" type="file" accept=".wasm,application/wasm" required>
+      </div>
+      <p><button type="submit">Install</button></p>
+    </form>
+  </section>
+{% endblock %}

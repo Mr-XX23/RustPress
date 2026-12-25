@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  {% include "partials/head.html" %}
+  <title>Two-factor sign-in · RustPress</title>
+</head>
+<body class="auth-body">
+  <main class="auth-card">
+    <h1>Authenticator code</h1>
+    <p class="muted">Enter the six-digit code from your authenticator app.</p>
+    {% if !error.is_empty() %}
+    <p class="alert" role="alert">{{ error }}</p>
+    {% endif %}
+    <form method="post" action="/admin/login/totp">
+      <div class="field">
+        <label for="code">Code</label>
+        <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>
+      </div>
+      <p><button type="submit">Continue</button> <a class="secondary" href="/admin/login">Back</a></p>
+    </form>
+  </main>
+</body>
+</html>

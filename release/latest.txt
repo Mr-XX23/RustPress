@@ -1,0 +1,3 @@
+version=1.0.0
+windows=https://github.com/Mr-XX23/RustPress/releases/download/v1.0.0/rustpress.exe
+linux=https://github.com/Mr-XX23/RustPress/releases/download/v1.0.0/rustpress

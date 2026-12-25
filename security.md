@@ -25,6 +25,7 @@ A CMS is a public write target. These rules apply from the first phase that expo
 - Session id in `HttpOnly` cookie
 - Logout deletes the session row
 - Login errors do not say whether the user exists
+- A failed login waits one second before the error returns
 - R2 reset tokens: random, hashed at rest, short TTL, single use
 - R3 application passwords: hashed, named, revocable, shown once
 
@@ -73,7 +74,7 @@ R1:
 - Do not execute uploads
 - Path join must stay inside `data/uploads`
 
-R2 expands MIME allowlist with the same checks and a per-type size cap.
+R2 expands the allowlist with the same magic-byte checks and a per-type size cap: images 8 MiB, PDF/MP3/WAV 16 MiB, MP4 32 MiB. Allowed types: JPEG, PNG, GIF, WebP, PDF, MP3, WAV, MP4.
 
 ## Import (R3)
 

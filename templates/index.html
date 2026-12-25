@@ -1,13 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RustPress</title>
-</head>
-<body>
-  <h1>RustPress</h1>
-  <p>Skeleton is running.</p>
-  <p>Schema phase: {{ schema_phase }}</p>
-</body>
-</html>
+{% extends "public_base.html" %}
+{% block title %}{{ site_title }}{% endblock %}
+{% block content %}
+  <section class="hero">
+    <h1>{{ site_title }}</h1>
+    {% if !site_tagline.is_empty() %}
+    <p>{{ site_tagline }}</p>
+    {% endif %}
+  </section>
+  {% if posts.is_empty() %}
+  <div class="empty-state">
+    <h2>No posts yet</h2>
+    <p class="muted">Published posts will show up here.</p>
+  </div>
+  {% else %}
+  <div class="post-list">
+    {% for post in posts %}
+    <article class="post-card">
+      <h2><a href="/{{ post.slug }}">{{ post.title }}</a></h2>
+      <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endblock %}

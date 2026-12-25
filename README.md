@@ -3,8 +3,11 @@
 WordPress-class CMS written in Rust.
 
 [![CI](https://github.com/Mr-XX23/RustPress/actions/workflows/ci.yml/badge.svg)](https://github.com/Mr-XX23/RustPress/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Mr-XX23/RustPress)](https://github.com/Mr-XX23/RustPress/releases/latest)
 
 Self-hosted publishing CMS: posts, pages, users, media, and a public site, built as one Rust binary.
+
+Current version: **1.0.0**. See [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/Mr-XX23/RustPress/releases).
 
 These docs describe the **whole product**: planning, build, harden, package, deploy, and operate.
 
@@ -42,13 +45,25 @@ RustPress ships its own runtime. PHP WordPress themes and plugins do not load. A
 9. [checklist.md](checklist.md) — master done/not-done list
 10. [progress.md](progress.md) — what is shipped right now
 
-## Current status
+## Release 1.0.0
 
-See [progress.md](progress.md). Phase 1 skeleton is in place.
+Install from a release binary, or build from source.
+
+1. Download `rustpress.exe` (Windows) or `rustpress` (Linux) from the [v1.0.0 release](https://github.com/Mr-XX23/RustPress/releases/tag/v1.0.0).
+2. Put themes from this repo next to the binary, or set `RUSTPRESS_THEMES`.
+3. Start the binary and open `/setup`.
+
+To check for later versions, set `RUSTPRESS_UPDATE_URL` to:
+
+```text
+https://raw.githubusercontent.com/Mr-XX23/RustPress/main/release/latest.txt
+```
+
+That file lists `version=`, `windows=`, and `linux=`. The admin update page is `/admin/update`.
 
 ## Requirements
 
-- Rust stable (`rustc` / `cargo`)
+- Rust stable (`rustc` / `cargo`) to build from source
 
 ## Run
 
@@ -56,14 +71,16 @@ See [progress.md](progress.md). Phase 1 skeleton is in place.
 cargo run
 ```
 
-Then open `http://127.0.0.1:8080`.
+Then open `http://127.0.0.1:8080`. The first visit goes to `/setup` to create the admin account.
+
+SQLite and uploads live in `./data` by default. Override with `RUSTPRESS_DATA`, `RUSTPRESS_DATABASE`, and `RUSTPRESS_BIND`. Set `RUSTPRESS_PUBLIC_URL` to an `https://` URL when the site is served over HTTPS so the session cookie is marked `Secure`. `GET /health` returns `ok`. Package a release with `scripts/package.ps1` or `scripts/package.sh`. Deploy notes live in [deploy.md](deploy.md). Password reset mail uses the SMTP fields in admin settings, or `RUSTPRESS_SMTP_HOST`, `RUSTPRESS_SMTP_PORT`, `RUSTPRESS_SMTP_USERNAME`, `RUSTPRESS_SMTP_PASSWORD`, and `RUSTPRESS_SMTP_FROM` when the host env var is set.
 
 ```text
 cargo test
 ```
 
-## Toolchain on this machine
+Admin writes need a signed-in session and the form CSRF token. Responses include `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy`.
 
-- `rustc 1.100.0`
-- `cargo 1.100.0`
-- OS: Windows
+Public themes live in `./themes/{slug}/style.css`. `GET /api/v1/posts` and `GET /api/v1/pages` return published items. Each item includes `body_markdown` and sanitized `body_html`.
+
+Project tracking lives in [progress.md](progress.md) and [checklist.md](checklist.md).

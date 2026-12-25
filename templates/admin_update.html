@@ -1,0 +1,33 @@
+{% extends "admin_base.html" %}
+{% block title %}Update{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Update</h1>
+      <p class="muted">Running version {{ version }}.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    {% if latest.is_empty() %}
+    <p>No update feed is configured, or the feed could not be read. Set <code>RUSTPRESS_UPDATE_URL</code> to a text file with <code>version=</code>, <code>windows=</code>, and <code>linux=</code> lines.</p>
+    {% elif latest == version %}
+    <p>This install is current ({{ latest }}).</p>
+    {% else %}
+    <p>Latest version: <strong>{{ latest }}</strong>.</p>
+    {% endif %}
+    {% if staged %}
+    <p>A staged binary is waiting in the data dir under <code>updates/</code>.</p>
+    {% endif %}
+    <form method="post" action="/admin/update">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p><button type="submit">Download update</button></p>
+    </form>
+    <p class="hint">After download, stop the service, replace the binary, and start it again. Do not delete the data directory.</p>
+  </section>
+{% endblock %}

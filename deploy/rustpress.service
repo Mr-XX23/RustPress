@@ -1,0 +1,15 @@
+[Unit]
+Description=RustPress
+After=network.target
+
+[Service]
+User=rustpress
+Group=rustpress
+WorkingDirectory=/opt/rustpress
+EnvironmentFile=/etc/rustpress.env
+ExecStart=/opt/rustpress/rustpress
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

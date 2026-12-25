@@ -1,0 +1,16 @@
+/* Ink theme */
+:root {
+  --bg: #101418;
+  --bg-elev: #1b2229;
+  --ink: #f4efe6;
+  --muted: #c4b8a8;
+  --line: #3a4550;
+  --accent: #7dd3c7;
+  --accent-ink: #10201d;
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.public-body {
+  background: var(--bg);
+  color: var(--ink);
+}

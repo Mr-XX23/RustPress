@@ -1,0 +1,23 @@
+{% extends "public_base.html" %}
+{% block title %}{{ heading }} · {{ site_title }}{% endblock %}
+{% block content %}
+  <section class="hero">
+    <h1>{{ heading }}</h1>
+    <p>Published posts in this archive. <a href="{{ feed_path }}">RSS</a></p>
+  </section>
+  {% if posts.is_empty() %}
+  <div class="empty-state">
+    <h2>No posts yet</h2>
+    <p class="muted">Nothing published is filed here.</p>
+  </div>
+  {% else %}
+  <div class="post-list">
+    {% for post in posts %}
+    <article class="post-card">
+      <h2><a href="/{{ post.slug }}">{{ post.title }}</a></h2>
+      <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endblock %}

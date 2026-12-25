@@ -56,7 +56,7 @@ If code and docs disagree, stop and fix the docs or the code in the same change.
 - Rust 2024 edition, stable toolchain.
 - `async` with Tokio + Axum.
 - SQLx. SQLite first; Postgres when `plan.md` reaches that phase.
-- Server-rendered HTML for public and admin. Add JS only when a screen cannot work without it.
+- Server-rendered HTML for public and admin, with the default modern CSS. Add JS only for progressive enhancement or when a screen cannot work without it. Do not add a frontend framework.
 - Errors: return them. Do not `unwrap` on request or IO paths.
 - Passwords: Argon2id. Never store plaintext or reversible hashes.
 

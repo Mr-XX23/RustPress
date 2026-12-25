@@ -1,0 +1,46 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">Authors write their own posts. Editors can edit any post and moderate comments.</p>
+    </div>
+  </div>
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="panel" method="post" action="{{ action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if creating %}
+    <div class="field">
+      <label for="login">Login <span aria-hidden="true">*</span></label>
+      <input id="login" name="login" value="{{ user_login }}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    </div>
+    {% else %}
+    <p>Login: <strong>{{ user_login }}</strong></p>
+    <input type="hidden" name="login" value="{{ user_login }}">
+    {% endif %}
+    <div class="field">
+      <label for="email">Email <span aria-hidden="true">*</span></label>
+      <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" required>
+    </div>
+    <div class="field">
+      <label for="password">{% if creating %}Password <span aria-hidden="true">*</span>{% else %}New password{% endif %}</label>
+      <div class="password-row">
+        <input id="password" name="password" type="password" autocomplete="new-password"{% if creating %} required minlength="8"{% endif %} aria-describedby="password-hint">
+        <button class="secondary" type="button" data-password-toggle aria-controls="password" aria-pressed="false">Show</button>
+      </div>
+      <p class="hint" id="password-hint">{% if creating %}Eight or more characters.{% else %}Leave blank to keep the current password.{% endif %}</p>
+    </div>
+    <fieldset class="choice-list">
+      <legend>Role</legend>
+      <label><input type="radio" name="role" value="subscriber"{% if role == "subscriber" %} checked{% endif %}> Subscriber</label>
+      <label><input type="radio" name="role" value="contributor"{% if role == "contributor" %} checked{% endif %}> Contributor</label>
+      <label><input type="radio" name="role" value="author"{% if role == "author" %} checked{% endif %}> Author</label>
+      <label><input type="radio" name="role" value="editor"{% if role == "editor" %} checked{% endif %}> Editor</label>
+      <label><input type="radio" name="role" value="admin"{% if role == "admin" %} checked{% endif %}> Admin</label>
+    </fieldset>
+    <p><button type="submit">{% if creating %}Create user{% else %}Save user{% endif %}</button></p>
+  </form>
+{% endblock %}

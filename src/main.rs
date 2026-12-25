@@ -13,10 +13,13 @@ async fn main() -> Result<(), rustpress::error::AppError> {
     let config = Config::from_env()?;
     let bind = config.bind;
     let state = build_state(config).await?;
+    rustpress::hooks::register_core();
+    rustpress::jobs::spawn(state.pool.clone(), state.data_dir.clone());
     let app = router(state);
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("listening on http://{bind}");
+    tracing::info!("logs go to stdout/stderr; set RUST_LOG to change verbosity");
     axum::serve(listener, app).await?;
     Ok(())
 }

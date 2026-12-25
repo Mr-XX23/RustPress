@@ -31,95 +31,101 @@ Live summary: [progress.md](progress.md).
 
 ### Phase 2 — Setup and auth
 
-- [ ] `/setup` creates the first admin
-- [ ] Login works
-- [ ] Logout works
-- [ ] `/admin` rejects anonymous users
-- [ ] `/setup` closes after the first user
+- [x] `/setup` creates the first admin
+- [x] Login works
+- [x] Logout works
+- [x] `/admin` rejects anonymous users
+- [x] `/setup` closes after the first user
 
 ### Phase 3 — Posts and pages
 
-- [ ] Admin can create, edit, publish, trash a post
-- [ ] Pages work
-- [ ] Public home lists published posts
-- [ ] `/{slug}` shows a published post or page
-- [ ] Drafts stay off the public site
-- [ ] Unknown slug returns 404
+- [x] Admin can create, edit, publish, trash a post
+- [x] Pages work
+- [x] Public home lists published posts
+- [x] `/{slug}` shows a published post or page
+- [x] Drafts stay off the public site
+- [x] Unknown slug returns 404
+
+### UI — Public and admin
+
+- [x] Public home, single, and 404 use the default visual design
+- [x] Setup and login use the same design
+- [x] Admin dashboard, lists, and editor use the sidebar shell
+- [x] CSS and small progressive JS are served from the binary
 
 ### Phase 4 — Taxonomy and search
 
-- [ ] Categories can be assigned
-- [ ] Tags can be assigned
-- [ ] Category and tag archives work
-- [ ] Search finds a published post
+- [x] Categories can be assigned
+- [x] Tags can be assigned
+- [x] Category and tag archives work
+- [x] Search finds a published post
 
 ### Phase 5 — Media
 
-- [ ] JPEG/PNG/GIF/WebP upload works
-- [ ] Magic-byte check rejects a fake image
-- [ ] `.exe` upload is rejected
-- [ ] Media library lists uploads
-- [ ] Image can appear in a public post
+- [x] JPEG/PNG/GIF/WebP upload works
+- [x] Magic-byte check rejects a fake image
+- [x] `.exe` upload is rejected
+- [x] Media library lists uploads
+- [x] Image can appear in a public post
 
 ### Phase 6 — Comments and users
 
-- [ ] Visitor can submit a comment
-- [ ] Comment stays hidden while pending
-- [ ] Admin can approve, spam, or trash
-- [ ] Admin can create author and editor users
-- [ ] Author cannot edit another author’s post
+- [x] Visitor can submit a comment
+- [x] Comment stays hidden while pending
+- [x] Admin can approve, spam, or trash
+- [x] Admin can create author and editor users
+- [x] Author cannot edit another author’s post
 
-### Phase 7 — Settings and theme
+### Phase 7 — Settings
 
-- [ ] Site title and tagline save
-- [ ] Public home shows the site title
-- [ ] Default templates and CSS are in place
+- [x] Site title and tagline save
+- [x] Public home shows the site title
 
 ### Phase 8 — R1 harden
 
-- [ ] CSRF on admin writes
-- [ ] Security headers present
-- [ ] 404 and 500 pages exist
-- [ ] Clippy is clean
-- [ ] R1 success list in `spec.md` passes
+- [x] CSRF on admin writes
+- [x] Security headers present
+- [x] 404 and 500 pages exist
+- [x] Clippy is clean
+- [x] R1 success list in `spec.md` passes
 
 ## R2 — Publishing complete
 
-- [ ] Phase 9 revisions save and restore
-- [ ] Phase 10 scheduled posts publish
-- [ ] Phase 11 RSS and FTS search work
-- [ ] Phase 12 menus render
-- [ ] Phase 13 media variants and extra types work
-- [ ] Phase 14 nested comments and login delay work
-- [ ] Phase 15 password reset email works
-- [ ] Phase 16 theme switch works
-- [ ] Phase 17 REST read works
-- [ ] Phase 18 R2 success list passes
+- [x] Phase 9 revisions save and restore
+- [x] Phase 10 scheduled posts publish
+- [x] Phase 11 RSS and FTS search work
+- [x] Phase 12 menus render
+- [x] Phase 13 media variants and extra types work
+- [x] Phase 14 nested comments and login delay work
+- [x] Phase 15 password reset email works
+- [x] Phase 16 theme switch works
+- [x] Phase 17 REST read works
+- [x] Phase 18 R2 success list passes
 
 ## R3 — Platform
 
-- [ ] Phase 19 contributor and subscriber roles work
-- [ ] Phase 20 custom types, taxonomies, and fields work
-- [ ] Phase 21 REST write and application passwords work
-- [ ] Phase 22 internal hooks fire
-- [ ] Phase 23 WXR import and export work
-- [ ] Phase 24 Postgres mode works
-- [ ] Phase 25 i18n, widgets/parts, child themes work
-- [ ] Phase 26 R3 success list passes
+- [x] Phase 19 contributor and subscriber roles work
+- [x] Phase 20 custom types, taxonomies, and fields work
+- [x] Phase 21 REST write and application passwords work
+- [x] Phase 22 internal hooks fire
+- [x] Phase 23 WXR import and export work
+- [x] Phase 24 Postgres mode works
+- [x] Phase 25 i18n, widgets/parts, child themes work
+- [x] Phase 26 R3 success list passes
 
 ## R4 — Extensions
 
-- [ ] Phase 27 WASM host installs and sandboxes plugins
-- [ ] Phase 28 sample plugin runs on publish
-- [ ] Phase 29 richer editor publishes sanitized content
-- [ ] Phase 30 2FA can be enabled
-- [ ] Phase 31 R4 success list passes
+- [x] Phase 27 WASM host installs and sandboxes plugins
+- [x] Phase 28 sample plugin runs on publish
+- [x] Phase 29 richer editor publishes sanitized content
+- [x] Phase 30 2FA can be enabled
+- [x] Phase 31 R4 success list passes
 
 ## R5 — Production
 
-- [ ] Phase 32 release artifacts exist for Windows and Linux
+- [x] Phase 32 release artifacts exist for Windows and Linux
 - [ ] Phase 33 proxy, HTTPS, and service install verified
-- [ ] Phase 34 backup and restore dry run passed
-- [ ] Phase 35 upgrade on existing data passed
-- [ ] Phase 36 health, logs, and rate limits in place
-- [ ] Phase 37 R5 success list passes and product is marked shipped
+- [x] Phase 34 backup and restore dry run passed
+- [x] Phase 35 upgrade on existing data passed
+- [x] Phase 36 health, logs, and rate limits in place
+- [x] Phase 37 R5 success list passes and product is marked shipped

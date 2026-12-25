@@ -1,0 +1,77 @@
+{% extends "public_base.html" %}
+{% block title %}{{ title }} · {{ site_title }}{% endblock %}
+{% block content %}
+  <article class="article">
+    <p><a href="/">Back to home</a></p>
+    <h1>{{ title }}</h1>
+    {% if !categories.is_empty() || !tags.is_empty() %}
+    <p class="term-list">
+      {% for term in categories %}
+      <a href="/category/{{ term.slug }}">{{ term.name }}</a>
+      {% endfor %}
+      {% for term in tags %}
+      <a href="/tag/{{ term.slug }}">{{ term.name }}</a>
+      {% endfor %}
+    </p>
+    {% endif %}
+    {% if !fields.is_empty() %}
+    <dl class="custom-fields">
+      {% for field in fields %}
+      <dt>{{ field.label }}</dt>
+      <dd>{{ field.value }}</dd>
+      {% endfor %}
+    </dl>
+    {% endif %}
+    {% if !extra_terms.is_empty() %}
+    <p class="term-list">
+      {% for term in extra_terms %}
+      <span>{{ term.name }}</span>
+      {% endfor %}
+    </p>
+    {% endif %}
+    <div class="prose">{{ body_html|safe }}</div>
+  </article>
+  <section class="comments" aria-labelledby="comments-heading">
+    <h2 id="comments-heading">Comments</h2>
+    {% if !comment_notice.is_empty() %}
+    <p class="notice" role="status">{{ comment_notice }}</p>
+    {% endif %}
+    {% if comments.is_empty() %}
+    <p class="muted">No comments yet.</p>
+    {% else %}
+    <ol class="comment-list">
+      {% for item in comments %}
+      <li{% if item.depth > 0 %} class="comment-reply"{% endif %}>
+        <p class="comment-author">{{ item.author_name }}</p>
+        <p class="comment-body">{{ item.body }}</p>
+        <p><a href="/{{ slug }}?reply={{ item.id }}#comment-form-heading">Reply</a></p>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    <h3 id="comment-form-heading">Leave a comment</h3>
+    {% if !comment_error.is_empty() %}
+    <p class="alert" role="alert">{{ comment_error }}</p>
+    {% endif %}
+    <form class="comment-form" method="post" action="/{{ slug }}/comment" aria-labelledby="comment-form-heading">
+      {% if let Some(parent_id) = reply_to %}
+      <input type="hidden" name="parent_id" value="{{ parent_id }}">
+      <p class="notice" role="status">Replying to a comment. <a href="/{{ slug }}">Cancel reply</a></p>
+      {% endif %}
+      <div class="field">
+        <label for="author_name">Name <span aria-hidden="true">*</span></label>
+        <input id="author_name" name="author_name" value="{{ comment_name }}" autocomplete="name" required>
+      </div>
+      <div class="field">
+        <label for="author_email">Email <span aria-hidden="true">*</span></label>
+        <input id="author_email" name="author_email" type="email" value="{{ comment_email }}" autocomplete="email" required aria-describedby="email-hint">
+        <p class="hint" id="email-hint">Your email is stored for moderation and is not shown on the site.</p>
+      </div>
+      <div class="field">
+        <label for="comment_body">Comment <span aria-hidden="true">*</span></label>
+        <textarea id="comment_body" name="body" rows="6" required>{{ comment_body }}</textarea>
+      </div>
+      <p><button type="submit">Submit comment</button></p>
+    </form>
+  </section>
+{% endblock %}

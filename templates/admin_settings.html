@@ -1,0 +1,66 @@
+{% extends "admin_base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p class="muted">The site title and tagline appear on the public home page. Mail settings send password reset links.</p>
+    </div>
+  </div>
+  {% if saved %}
+  <p class="notice" role="status">Settings saved.</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="panel" method="post" action="/admin/settings" aria-labelledby="settings-heading">
+    <h2 class="visually-hidden" id="settings-heading">Site identity</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="site_title">Site title <span aria-hidden="true">*</span></label>
+      <input id="site_title" name="site_title" value="{{ site_title }}" required maxlength="120">
+    </div>
+    <div class="field">
+      <label for="site_tagline">Tagline</label>
+      <input id="site_tagline" name="site_tagline" value="{{ site_tagline }}" maxlength="240" aria-describedby="tagline-hint">
+      <p class="hint" id="tagline-hint">A short line under the title on the home page.</p>
+    </div>
+    <div class="field">
+      <label for="locale">Language</label>
+      <select id="locale" name="locale">
+        <option value="en"{% if locale == "en" %} selected{% endif %}>English</option>
+        <option value="es"{% if locale == "es" %} selected{% endif %}>Spanish</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="footer_widget">Footer text</label>
+      <textarea id="footer_widget" name="footer_widget" maxlength="500" rows="3">{{ footer_widget }}</textarea>
+    </div>
+    <h2>Mail</h2>
+    {% if smtp_from_env %}
+    <p class="hint">SMTP is set by environment variables and overrides these fields.</p>
+    {% endif %}
+    <div class="field">
+      <label for="smtp_host">SMTP host</label>
+      <input id="smtp_host" name="smtp_host" value="{{ smtp_host }}" maxlength="253" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="smtp_port">SMTP port</label>
+      <input id="smtp_port" name="smtp_port" value="{{ smtp_port }}" inputmode="numeric" maxlength="5">
+    </div>
+    <div class="field">
+      <label for="smtp_username">SMTP username</label>
+      <input id="smtp_username" name="smtp_username" value="{{ smtp_username }}" maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="smtp_password">SMTP password</label>
+      <input id="smtp_password" name="smtp_password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="smtp-password-hint">
+      <p class="hint" id="smtp-password-hint">Leave blank to keep the saved password.</p>
+    </div>
+    <div class="field">
+      <label for="smtp_from">From address</label>
+      <input id="smtp_from" name="smtp_from" type="email" value="{{ smtp_from }}" maxlength="254">
+    </div>
+    <p><button type="submit">Save settings</button></p>
+  </form>
+{% endblock %}

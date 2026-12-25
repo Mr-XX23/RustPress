@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  {% include "partials/head.html" %}
+  <title>{% block title %}RustPress{% endblock %}</title>
+</head>
+<body class="auth-body">
+  <main id="content" class="auth-main">
+    <div class="auth-card">
+      <a class="brand" href="/">RustPress</a>
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

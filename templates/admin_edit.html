@@ -1,0 +1,115 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">Markdown in, sanitized HTML on the public site.</p>
+    </div>
+  </div>
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="editor-layout">
+      <section class="panel">
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" value="{{ title }}" required>
+        </div>
+        <div class="field">
+          <label for="slug">Slug</label>
+          <input id="slug" name="slug" value="{{ slug }}" aria-describedby="slug-hint" autocapitalize="none" spellcheck="false">
+          <p class="hint" id="slug-hint">Leave blank to generate from the title.</p>
+        </div>
+        <div class="field">
+          <label for="body_markdown">Body</label>
+          <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
+            <button type="button" class="secondary" data-md-wrap="**">Bold</button>
+            <button type="button" class="secondary" data-md-wrap="*">Italic</button>
+            <button type="button" class="secondary" data-md-wrap="`">Code</button>
+            <button type="button" class="secondary" data-md-prefix="## ">Heading</button>
+            <button type="button" class="secondary" data-md-prefix="- ">List</button>
+            <button type="button" class="secondary" data-insert-markdown="[link text](https://)">Link</button>
+          </div>
+          <textarea id="body_markdown" name="body_markdown" rows="16">{{ body_markdown }}</textarea>
+        </div>
+      </section>
+      <aside class="panel">
+        <fieldset class="choice-list">
+          <legend>Status</legend>
+          <label><input type="radio" name="status" value="draft"{% if status == "draft" || status == "trash" %} checked{% endif %}> Draft</label>
+          <label><input type="radio" name="status" value="pending"{% if status == "pending" %} checked{% endif %}> Pending review</label>
+          {% if can_publish %}
+          <label><input type="radio" name="status" value="published"{% if status == "published" %} checked{% endif %}> Published</label>
+          <label><input type="radio" name="status" value="private"{% if status == "private" %} checked{% endif %}> Private</label>
+          <label><input type="radio" name="status" value="scheduled"{% if status == "scheduled" %} checked{% endif %}> Scheduled</label>
+          {% endif %}
+        </fieldset>
+        <div class="field">
+          <label for="scheduled_at">Schedule time (UTC)</label>
+          <input id="scheduled_at" name="scheduled_at" type="datetime-local" value="{{ scheduled_at }}" aria-describedby="schedule-hint">
+          <p class="hint" id="schedule-hint">Used when status is Scheduled. The post stays private until this time.</p>
+        </div>
+        {% if status == "trash" %}
+        <p class="hint">This item is in trash. Saving restores it with the status you choose.</p>
+        {% endif %}
+        {% if show_terms %}
+        <div class="field">
+          <label for="categories">Categories</label>
+          <input id="categories" name="categories" value="{{ categories }}" aria-describedby="categories-hint">
+          <p class="hint" id="categories-hint">Comma-separated names. New names are created on save.</p>
+        </div>
+        <div class="field">
+          <label for="tags">Tags</label>
+          <input id="tags" name="tags" value="{{ tags }}" aria-describedby="tags-hint">
+          <p class="hint" id="tags-hint">Comma-separated names.</p>
+        </div>
+        {% endif %}
+        <p><button type="submit">Save</button></p>
+      </aside>
+    </div>
+  </form>
+  <section class="panel media-picker" aria-labelledby="media-picker-heading">
+    <h2 id="media-picker-heading">Media</h2>
+    <p class="hint">Insert an image into the body, or <a href="/admin/media">upload a new file</a>.</p>
+    {% if media.is_empty() %}
+    <p class="muted">No images yet.</p>
+    {% else %}
+    <ul class="media-grid" role="list">
+      {% for item in media %}
+      <li class="media-card">
+        <img src="{{ item.url() }}" alt="{{ item.alt }}" loading="lazy">
+        <p>{{ item.original_name }}</p>
+        <button type="button" data-insert-markdown="{{ item.markdown() }}">Insert into post</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% if editing %}
+  <section class="panel revisions" aria-labelledby="revisions-heading">
+    <h2 id="revisions-heading">Revisions</h2>
+    {% if revisions.is_empty() %}
+    <p class="muted">Updates that change the title or body will show up here.</p>
+    {% else %}
+    <p class="hint">Restoring puts that title and body back on this item.</p>
+    <ul class="revision-list" role="list">
+      {% for item in revisions %}
+      <li>
+        <div>
+          <strong>{{ item.title }}</strong>
+          <p class="muted">{{ item.created_at }}</p>
+        </div>
+        <form method="post" action="{{ action }}/revisions/{{ item.id }}/restore">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="secondary" type="submit">Restore<span class="visually-hidden"> {{ item.title }}</span></button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endblock %}

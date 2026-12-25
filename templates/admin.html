@@ -1,0 +1,21 @@
+{% extends "admin_base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="muted">Write, publish, and keep the public site current.</p>
+    </div>
+    <a class="button" href="/admin/posts/new">New post</a>
+  </div>
+  <section class="stats" aria-label="Site counts">
+    <article class="stat"><span class="muted">Posts</span><strong>{{ post_count }}</strong></article>
+    <article class="stat"><span class="muted">Pages</span><strong>{{ page_count }}</strong></article>
+    <article class="stat"><span class="muted">Published</span><strong>{{ published_count }}</strong></article>
+    <article class="stat"><span class="muted">Drafts</span><strong>{{ draft_count }}</strong></article>
+  </section>
+  <section class="panel">
+    <h2>Quick links</h2>
+    <p><a href="/admin/posts">Manage posts</a> · <a href="/admin/pages">Manage pages</a> · <a href="/admin/media">Media library</a> · <a href="/admin/comments">Comments</a> · <a href="/admin/users">Users</a> · <a href="/admin/menus">Menus</a> · <a href="/admin/settings">Settings</a> · <a href="/">Open public site</a></p>
+  </section>
+{% endblock %}

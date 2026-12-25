@@ -1,0 +1,72 @@
+{% extends "admin_base.html" %}
+{% block title %}Types{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Types</h1>
+      <p class="muted">Register a custom type, its fields, and extra taxonomies.</p>
+    </div>
+  </div>
+  {% if saved %}
+  <p class="notice" role="status">Saved.</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Registered types</h2>
+    {% if types.is_empty() %}
+    <p class="muted">No custom types yet.</p>
+    {% else %}
+    <ul>
+      {% for item in types %}
+      <li><a href="/admin/types/{{ item.slug }}">{{ item.label }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <form class="panel" method="post" action="/admin/types">
+    <h2>Add type</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="type_slug">Slug</label>
+      <input id="type_slug" name="slug" required>
+    </div>
+    <div class="field">
+      <label for="type_label">Label</label>
+      <input id="type_label" name="label" required>
+    </div>
+    <label><input type="checkbox" name="public" value="1" checked> Public</label>
+    <p><button type="submit">Add type</button></p>
+  </form>
+  <form class="panel" method="post" action="/admin/types/fields">
+    <h2>Add field</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="field_type">Type slug</label>
+      <input id="field_type" name="type_slug" required>
+    </div>
+    <div class="field">
+      <label for="field_key">Field key</label>
+      <input id="field_key" name="key" required>
+    </div>
+    <div class="field">
+      <label for="field_label">Field label</label>
+      <input id="field_label" name="label" required>
+    </div>
+    <p><button type="submit">Add field</button></p>
+  </form>
+  <form class="panel" method="post" action="/admin/taxonomies">
+    <h2>Add taxonomy</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="tax_slug">Slug</label>
+      <input id="tax_slug" name="slug" required>
+    </div>
+    <div class="field">
+      <label for="tax_label">Label</label>
+      <input id="tax_label" name="label" required>
+    </div>
+    <p><button type="submit">Add taxonomy</button></p>
+  </form>
+{% endblock %}

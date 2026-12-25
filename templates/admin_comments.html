@@ -1,0 +1,61 @@
+{% extends "admin_base.html" %}
+{% block title %}Comments{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Comments</h1>
+      <p class="muted">Approve, mark as spam, or trash visitor comments.</p>
+    </div>
+  </div>
+  {% if items.is_empty() %}
+  <div class="empty-state">
+    <h2>No comments yet</h2>
+    <p class="muted">New visitor comments stay pending until you approve them.</p>
+  </div>
+  {% else %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="comments-table-caption">
+    <table>
+      <caption class="visually-hidden" id="comments-table-caption">Comments</caption>
+      <thead>
+        <tr>
+          <th scope="col">Author</th>
+          <th scope="col">Comment</th>
+          <th scope="col">Post</th>
+          <th scope="col">Status</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <th scope="row">{{ item.author_name }}<br><span class="muted">{{ item.author_email }}</span></th>
+          <td data-label="Comment">{% if item.parent_id.is_some() %}<span class="muted">Reply. </span>{% endif %}{{ item.body }}</td>
+          <td data-label="Post">{{ item.post_title }}</td>
+          <td data-label="Status"><span class="badge {{ item.status }}">{{ item.status }}</span></td>
+          <td data-label="Actions">
+            <div class="row-actions">
+              {% if item.status != "approved" %}
+              <form method="post" action="/admin/comments/{{ item.id }}/approve">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Approve<span class="visually-hidden"> comment by {{ item.author_name }}</span></button>
+              </form>
+              {% endif %}
+              {% if item.status != "spam" %}
+              <form method="post" action="/admin/comments/{{ item.id }}/spam">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="secondary" type="submit">Spam<span class="visually-hidden"> comment by {{ item.author_name }}</span></button>
+              </form>
+              {% endif %}
+              <form method="post" action="/admin/comments/{{ item.id }}/trash">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="danger" type="submit">Trash<span class="visually-hidden"> comment by {{ item.author_name }}</span></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+{% endblock %}

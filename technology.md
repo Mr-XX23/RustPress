@@ -24,12 +24,13 @@ Rust is the product choice because:
 | Markdown | pulldown-cmark | common parser | R1 |
 | HTML sanitize | ammonia | untrusted markdown/HTML | R1 |
 | RSS | hand-written XML or a small crate | feeds | R2 |
+| Image variants | image crate, JPEG/PNG/GIF/WebP only | thumbnails | R2 |
 | JSON | serde + serde_json | REST | R2 |
 | SMTP | lettre | password reset | R2 |
 | i18n | fluent or a simple map | UI strings | R3 |
 | WASM | wasmtime | plugins | R4 |
 
-Askama stays the HTML engine. A richer R4 editor may add browser JS; it still posts to the server.
+Askama stays the HTML engine. Default CSS is hand-written and compiled into the binary. A richer R4 editor may add browser JS; it still posts to the server. No React, Vue, or other frontend framework.
 
 ## Storage
 
@@ -86,13 +87,13 @@ Allowed by release:
 
 **R4:** wasmtime, plus a small JS editor only if the spec still wants a richer editor
 
-Error crate: `thiserror`. Time crate: not chosen yet; pick `time` or `chrono` when timestamps land.
+Error crate: `thiserror`. Time crate: `time`.
 
 No second ORM. No frontend framework for admin CRUD.
 
 ## Frontend
 
-R1–R3: HTML + CSS. Progressive enhancement only. Editor is a `<textarea>`.
+R1–R3: HTML + CSS. Progressive enhancement only. Editor is a `<textarea>`. The default look is a modern public site and a sidebar admin.
 
 R4: optional richer editor assets under `static/`.
 
@@ -102,7 +103,7 @@ R4: optional richer editor assets under `static/`.
 - Release: `target/release/rustpress` (`.exe` on Windows)
 - Ship: binary + `templates/` + `static/` + `themes/` if they are not compiled in
 
-Askama can compile templates into the binary. If it does, the release artifact is the binary plus runtime `data/` and optional `themes/`.
+Askama compiles templates into the binary. CSS and the small UI script are also embedded. The release artifact is the binary plus runtime `data/` and optional `themes/`.
 
 ## Production neighbors
 

@@ -1,0 +1,21 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+    </div>
+    <a class="button" href="/admin/types/{{ type_slug }}/new">Add {{ heading }}</a>
+  </div>
+  <div class="panel">
+    {% if items.is_empty() %}
+    <p class="muted">Nothing here yet.</p>
+    {% else %}
+    <ul>
+      {% for item in items %}
+      <li><a href="/admin/types/{{ type_slug }}/{{ item.id }}">{{ item.title }}</a> · {{ item.status }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+{% endblock %}

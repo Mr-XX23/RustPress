@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  {% include "partials/head.html" %}
+  <title>{% block title %}Admin{% endblock %} · RustPress</title>
+</head>
+<body class="admin-body">
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <div class="admin-shell">
+    <aside class="admin-nav">
+      <a class="brand" href="/admin">RustPress</a>
+      <nav aria-label="Admin">
+        <ul role="list">
+          <li><a href="/admin"{% if nav == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a></li>
+          <li><a href="/admin/posts"{% if nav == "posts" %} aria-current="page"{% endif %}>Posts</a></li>
+          <li><a href="/admin/pages"{% if nav == "pages" %} aria-current="page"{% endif %}>Pages</a></li>
+          <li><a href="/admin/media"{% if nav == "media" %} aria-current="page"{% endif %}>Media</a></li>
+          <li><a href="/admin/comments"{% if nav == "comments" %} aria-current="page"{% endif %}>Comments</a></li>
+          <li><a href="/admin/users"{% if nav == "users" %} aria-current="page"{% endif %}>Users</a></li>
+          <li><a href="/admin/menus"{% if nav == "menus" %} aria-current="page"{% endif %}>Menus</a></li>
+          <li><a href="/admin/types"{% if nav == "types" %} aria-current="page"{% endif %}>Types</a></li>
+          <li><a href="/admin/themes"{% if nav == "themes" %} aria-current="page"{% endif %}>Themes</a></li>
+          <li><a href="/admin/passwords"{% if nav == "passwords" %} aria-current="page"{% endif %}>Passwords</a></li>
+          <li><a href="/admin/import"{% if nav == "import" %} aria-current="page"{% endif %}>Import</a></li>
+          <li><a href="/admin/plugins"{% if nav == "plugins" %} aria-current="page"{% endif %}>Plugins</a></li>
+          <li><a href="/admin/security"{% if nav == "security" %} aria-current="page"{% endif %}>Security</a></li>
+          <li><a href="/admin/update"{% if nav == "update" %} aria-current="page"{% endif %}>Update</a></li>
+          <li><a href="/admin/settings"{% if nav == "settings" %} aria-current="page"{% endif %}>Settings</a></li>
+          <li><a href="/">View site</a></li>
+        </ul>
+      </nav>
+      <p class="muted">Signed in as {{ login }}.</p>
+      <form class="logout" method="post" action="/admin/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="secondary" type="submit">Log out</button>
+      </form>
+    </aside>
+    <main id="content" class="admin-main" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

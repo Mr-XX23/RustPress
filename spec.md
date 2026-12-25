@@ -114,8 +114,8 @@ Legend:
 | Upload images | R1 | JPEG, PNG, GIF, WebP |
 | Media library | R1 | |
 | Alt text | R1 | |
-| Image size variants | R2 | |
-| Video / audio / docs | R2 | After image path is safe |
+| Image size variants | R2 | 300px JPEG thumbnail |
+| Video / audio / docs | R2 | MP4, MP3, WAV, PDF |
 
 ### Users and access
 
@@ -137,7 +137,7 @@ Legend:
 |---|---|---|
 | Home, single, page, archive, 404 | R1 | |
 | Pretty permalinks | R1 | Default `/{slug}` |
-| Default theme | R1 | HTML templates |
+| Default theme | R1 | Modern server-rendered HTML + CSS for public and admin |
 | Menus | R2 | |
 | Multiple themes | R2 | Directory per theme |
 | Feeds | R2 | |
@@ -148,7 +148,7 @@ Legend:
 
 | Feature | Target |
 |---|---|
-| Dashboard counts | R1 |
+| Dashboard counts | R1 | Sidebar admin shell |
 | Post/page form editor | R1 | Markdown textarea |
 | Media picker | R1 |
 | Comments moderation | R1 |
@@ -224,6 +224,8 @@ RustPress does not execute WordPress code:
 | `/tag/{slug}` | Tag archive | R1 |
 | `/search?q=` | Search | R1 |
 | `/feed` | RSS | R2 |
+| `/category/{slug}/feed` | Category RSS | R2 |
+| `/tag/{slug}/feed` | Tag RSS | R2 |
 | `/uploads/...` | Media | R1 |
 
 ### Admin

@@ -1,5 +1,7 @@
 /target
 /data
+/dist
+/backup
 .env
 .env.*
 *.db
