@@ -4,7 +4,7 @@
   <div class="page-head">
     <div>
       <h1>{{ heading }}</h1>
-      <p class="muted">Markdown in, sanitized HTML on the public site.</p>
+      <p class="muted">{% if plugin_editor.is_empty() %}Markdown in, sanitized HTML on the public site.{% else %}A plugin editor is active. The body is still saved as Markdown.{% endif %}</p>
     </div>
   </div>
   {% if !error.is_empty() %}
@@ -23,6 +23,7 @@
           <input id="slug" name="slug" value="{{ slug }}" aria-describedby="slug-hint" autocapitalize="none" spellcheck="false">
           <p class="hint" id="slug-hint">Leave blank to generate from the title.</p>
         </div>
+        {% if plugin_editor.is_empty() %}
         <div class="field">
           <label for="body_markdown">Body</label>
           <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
@@ -35,6 +36,9 @@
           </div>
           <textarea id="body_markdown" name="body_markdown" rows="16">{{ body_markdown }}</textarea>
         </div>
+        {% else %}
+        {{ plugin_editor|safe }}
+        {% endif %}
       </section>
       <aside class="panel">
         <fieldset class="choice-list">
@@ -54,6 +58,44 @@
         </div>
         {% if status == "trash" %}
         <p class="hint">This item is in trash. Saving restores it with the status you choose.</p>
+        {% endif %}
+        <div class="field">
+          <label for="featured_media_id">Featured image</label>
+          <select id="featured_media_id" name="featured_media_id">
+            <option value="0"{% if featured_media_id == 0 %} selected{% endif %}>None</option>
+            {% for item in media %}
+            {% if item.is_image() %}
+            <option value="{{ item.id }}"{% if featured_media_id == item.id %} selected{% endif %}>{{ item.original_name }}</option>
+            {% endif %}
+            {% endfor %}
+          </select>
+        </div>
+        {% if show_sticky %}
+        <label><input type="checkbox" name="sticky" value="1"{% if sticky %} checked{% endif %}> Sticky post</label>
+        {% endif %}
+        <label><input type="checkbox" name="comments_closed" value="1"{% if comments_closed %} checked{% endif %}> Close comments</label>
+        <div class="field">
+          <label for="post_password">Password</label>
+          <input id="post_password" name="post_password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="post-password-hint">
+          <p class="hint" id="post-password-hint">{% if has_password %}Leave blank to keep the current password.{% else %}Leave blank for a public post.{% endif %}</p>
+        </div>
+        {% if has_password %}
+        <label><input type="checkbox" name="clear_password" value="1"> Remove password</label>
+        {% endif %}
+        {% if show_page_tree %}
+        <div class="field">
+          <label for="parent_id">Parent page</label>
+          <select id="parent_id" name="parent_id">
+            <option value="0"{% if parent_id == 0 %} selected{% endif %}>None</option>
+            {% for page in pages %}
+            <option value="{{ page.id }}"{% if parent_id == page.id %} selected{% endif %}>{{ page.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="menu_order">Order</label>
+          <input id="menu_order" name="menu_order" type="number" value="{{ menu_order }}">
+        </div>
         {% endif %}
         {% if show_terms %}
         <div class="field">

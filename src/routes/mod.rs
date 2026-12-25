@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod admin;
 pub mod api;
 pub mod comments;
+pub mod discover;
 pub mod import;
 pub mod media;
 pub mod menus;
@@ -16,6 +17,7 @@ pub mod settings;
 pub mod setup;
 pub mod themes;
 pub mod types;
+pub mod wp;
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};

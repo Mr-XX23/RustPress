@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{ chrome.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/theme.css">
+  <title>{{ heading }} · {{ site_title }}</title>
+</head>
+<body class="public-body">
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="/">{{ site_title }}</a>
+    <nav class="site-nav" aria-label="Primary">
+      <ul role="list">
+        {% for item in menu_items %}
+        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
+  <main id="content" class="public-main" tabindex="-1">
+    <p class="theme-mark">Ink archive</p>
+    <section class="hero">
+      <h1>{{ heading }}</h1>
+      <p>Published posts in this archive. <a href="{{ feed_path }}">RSS</a></p>
+    </section>
+    {% if posts %}
+    <div class="post-list">
+      {% for post in posts %}
+      <article class="post-card">
+        <h2><a href="{{ post.href }}">{{ post.title }}</a></h2>
+        <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </main>
+  <footer class="site-footer">
+    <p>{{ chrome.published_with }} <a href="/feed">{{ chrome.rss }}</a></p>
+  </footer>
+</body>
+</html>

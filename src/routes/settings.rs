@@ -20,6 +20,7 @@ struct SettingsTemplate {
     site_tagline: String,
     locale: String,
     footer_widget: String,
+    permalink_style: String,
     smtp_host: String,
     smtp_port: String,
     smtp_username: String,
@@ -38,6 +39,8 @@ pub struct SettingsForm {
     locale: String,
     #[serde(default)]
     footer_widget: String,
+    #[serde(default)]
+    permalink_style: String,
     #[serde(default)]
     smtp_host: String,
     #[serde(default)]
@@ -96,12 +99,18 @@ pub async fn post_settings(
         password: form.smtp_password.clone(),
         from: form.smtp_from.clone(),
     };
+    let permalink_style = if form.permalink_style.is_empty() {
+        settings::permalink_style(&state.pool).await?
+    } else {
+        form.permalink_style.clone()
+    };
     match settings::save(
         &state.pool,
         &form.site_title,
         &form.site_tagline,
         locale,
         &form.footer_widget,
+        &permalink_style,
         &smtp,
     )
     .await
@@ -125,6 +134,7 @@ pub async fn post_settings(
                 site_tagline: form.site_tagline,
                 locale: form.locale,
                 footer_widget: form.footer_widget,
+                permalink_style: form.permalink_style,
                 smtp_host: form.smtp_host,
                 smtp_port: form.smtp_port,
                 smtp_username: form.smtp_username,
@@ -163,6 +173,7 @@ async fn render(
         site_tagline: site.tagline,
         locale: settings::locale(&state.pool).await?,
         footer_widget: settings::footer_widget(&state.pool).await?,
+        permalink_style: settings::permalink_style(&state.pool).await?,
         smtp_host: mail.host,
         smtp_port,
         smtp_username: mail.username,

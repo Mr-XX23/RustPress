@@ -189,6 +189,66 @@ Health check, log location, rate limits, production checklist in `deploy.md`.
 
 R5 success list in `spec.md` passes. `progress.md` marks the product shipped for this spec.
 
+## Release V2 — WordPress parity
+
+Version 2 keeps the Markdown editor as the default. It adds the WordPress core jobs that 1.0 still lacks. It does not add PHP, Gutenberg-as-default, or an Elementor-style builder. Those stay later work. The visual builder is planned as an official plugin after V2 can host an editor plugin.
+
+Do not start a V2 coding phase until the user accepts this V2 plan.
+
+### Phase 38 — V2 plan
+
+`spec.md`, `plan.md`, `checklist.md`, and `progress.md` describe V2. The user accepts the V2 scope.
+
+### Phase 39 — Featured image and page tree
+
+Featured image on posts and pages. Page parent and menu order. Public single view shows the featured image.
+
+Done when: an admin sets a featured image and a page parent, and both show in admin; the public page shows the image.
+
+### Phase 40 — Post options and permalinks
+
+Sticky posts, password-protected posts, and comments open or closed per post. Permalink styles: `/{slug}`, `/post/{slug}`, `/{year}/{month}/{day}/{slug}`.
+
+Done when: a sticky post stays first on home, a password post asks for the password, and a date permalink opens the post.
+
+### Phase 41 — Admin lists
+
+Posts and pages lists filter by status and support bulk trash.
+
+Done when: an editor filters drafts and trashes two posts in one action.
+
+### Phase 42 — Theme templates
+
+HTML templates for home, single, page, archive, and 404. Still no PHP theme files.
+
+Done when: switching a theme changes those public templates, and a missing template falls back to the default.
+
+### Phase 43 — WordPress REST compatibility
+
+`/wp-json/wp/v2` read for posts, pages, media, categories, and tags. Write for posts with an application password. Keep `/api/v1`.
+
+Done when: a published post is readable at `/wp-json/wp/v2/posts`, and an application password can create a draft there.
+
+### Phase 44 — Sitemap and embeds
+
+`/sitemap.xml` lists published posts and pages. `/oembed` returns JSON for a published URL.
+
+Done when: the sitemap contains a published post URL, and oEmbed returns that post title.
+
+### Phase 45 — Editor plugin slot
+
+A plugin can register a replacement editor. Ship a sample plugin that does this. The default editor stays Markdown when no editor plugin is enabled.
+
+Done when: enabling the sample plugin changes the post editor, and disabling it restores Markdown.
+
+### Phase 46 — V2 harden and ship
+
+V2 success list in `spec.md` passes. Version becomes `2.0.0`. Changelog, tag, and release notes are ready. Do not publish the release until the user asks.
+
+## After V2
+
+Official visual editor plugin: simple builder, Elementor-like, stored as its own document, public HTML sanitized. Not part of V2 core.
+
 ## Implementation order inside a coding phase
 
 1. Migration if schema changes

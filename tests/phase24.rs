@@ -81,7 +81,7 @@ async fn postgres_runs_setup_and_publishes_a_post() {
     let mut config = Config::for_test(dir.clone());
     config.postgres_url = Some(url);
     let state = build_state(config).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "22");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
     assert!(db::is_postgres());
     let app = router(state);
 

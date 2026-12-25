@@ -17,7 +17,7 @@ pub fn rss(
     push_tag(&mut xml, "link", &channel_link);
     push_tag(&mut xml, "description", site_tagline);
     for post in posts {
-        let link = absolute(public_url, &format!("/{}", post.slug));
+        let link = absolute(public_url, &post.path);
         xml.push_str("<item>\n");
         push_tag(&mut xml, "title", &post.title);
         push_tag(&mut xml, "link", &link);
@@ -78,6 +78,7 @@ mod tests {
                 slug: "hi".into(),
                 excerpt: "Tom & Jerry".into(),
                 published_at: "2026-12-24T00:00:00Z".into(),
+                path: "/hi".into(),
             }],
         );
         assert!(xml.contains("<title>A &amp; B</title>"));

@@ -9,10 +9,10 @@ Master boxes: [checklist.md](checklist.md).
 | Field | Value |
 |---|---|
 | Date | 2026-12-25 |
-| Release | R5 — Production |
-| Current phase | Phase 33 — service install still unverified |
-| Code | R5 packaging, health, backup/restore, rate limits, HTTPS proxy check |
-| Next action | Install the Windows or systemd service as admin and confirm it starts |
+| Release | V2 — WordPress parity |
+| Current phase | Phase 46 — V2 harden and ship |
+| Code | Version `2.0.0` is published. Schema phase is 40. |
+| Next action | Version 2 is released |
 | Blocker | None |
 
 ## Shipped
@@ -197,9 +197,63 @@ Full-product docs: spec, architecture, data, technology, security, plan, deploy,
 - `GET /health`, stdout logs, login/comment rate limits
 - Admin update check at `/admin/update` when `RUSTPRESS_UPDATE_URL` is set
 
+### Phase 39 — Featured image and page tree
+
+- Posts and pages can pick a featured image from the media library
+- The public single view shows that image with alt text
+- Pages can have a parent and a menu order
+- The pages list shows parent and order
+- A page cannot be its own parent or form a parent loop
+
+### Phase 40 — Post options and permalinks
+
+- Sticky posts stay first on the home page
+- A password-protected post asks for the password before showing the body
+- Comments can be closed on a post
+- Permalink styles: `/{slug}`, `/post/{slug}`, and `/{year}/{month}/{day}/{slug}`
+- Existing `/{slug}` links still open published posts and pages
+
+### Phase 41 — Admin lists
+
+- Posts and pages lists filter by status
+- An editor can trash two drafts in one bulk action
+
+### Phase 42 — Theme templates
+
+- A theme can ship HTML for home, single, page, archive, and 404
+- Switching a theme changes those public templates
+- A missing template falls back to the default public template
+
+### Phase 43 — WordPress REST compatibility
+
+- `GET /wp-json/wp/v2/posts` returns a published post
+- Pages, media, categories, and tags are readable on the same prefix
+- An application password can create a draft at `/wp-json/wp/v2/posts`
+- `/api/v1` still returns published posts
+
+### Phase 44 — Sitemap and embeds
+
+- `/sitemap.xml` lists published posts and pages
+- `/oembed?url=` returns the title of a published URL
+
+### Phase 45 — Editor plugin slot
+
+- An enabled plugin that exports `editor_html` replaces the Markdown editor
+- The sample plugin is `plugins/sample-editor.wat`
+- Disabling that plugin restores Markdown
+- The saved body stays Markdown
+
+### Phase 46 — V2 harden and ship
+
+- The V2 success list in `spec.md` passed
+- Version is `2.0.0`
+- Changelog and release notes are in `CHANGELOG.md` and `release/2.0.0.md`
+- Tag `v2.0.0` and GitHub release with Windows and Linux binaries
+
 ## Not started
 
 - Phase 33 service install on a real Windows or Linux host (scripts are in `deploy/`)
+- After V2: official visual editor plugin, Elementor-like
 
 ## How to update this file
 
@@ -242,3 +296,14 @@ When a phase or task finishes:
 | 2026-12-25 | R4 phases 27–31: WASM plugins, sample on_publish, editor toolbar, TOTP 2FA |
 | 2026-12-25 | R5 phases 32–37: release artifacts, HTTPS proxy check, backup/restore, health, rate limits |
 | 2026-12-25 | Version 1.0.0: changelog, GitHub release feed, public tag `v1.0.0` |
+| 2026-12-25 | V2 plan: WordPress parity, Markdown default editor, visual builder later as a plugin |
+| 2026-12-25 | Phase 38: V2 plan accepted |
+| 2026-12-25 | Phase 39: featured image and page tree |
+| 2026-12-25 | Phase 40: sticky posts, password posts, comment toggle, permalink styles |
+| 2026-12-25 | Phase 41: status filters and bulk trash on posts and pages lists |
+| 2026-12-25 | Phase 42: theme HTML templates with default fallback |
+| 2026-12-25 | Phase 43: WordPress REST reads and application-password draft create |
+| 2026-12-25 | Phase 44: sitemap and oEmbed |
+| 2026-12-25 | Phase 45: editor plugin slot and sample editor |
+| 2026-12-25 | Phase 46: V2 success list passed; `2.0.0` ready, not published |
+| 2026-12-25 | Version 2.0.0: changelog, GitHub release feed, public tag `v2.0.0` |

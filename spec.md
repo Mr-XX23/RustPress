@@ -17,8 +17,11 @@ WordPress is the product reference: same publishing jobs, Rust implementation, o
 | R3 | Platform | Custom types/fields, REST write, hooks, WXR, Postgres, extra roles |
 | R4 | Extensions | WASM plugins, richer editor |
 | R5 | Production | Package, deploy, backup, upgrade, operate |
+| V2 | WordPress parity | Same publishing jobs as WordPress core, still a Rust runtime |
 
 R1 is the first shippable site. The product is not finished at R1. Later releases are in scope for this repo.
+
+Version 1.0.0 is R1–R5. Version 2 is V2. V2 does not replace the Markdown editor. A visual builder like Elementor is a later official plugin, after V2 gives plugins a way to replace the editor.
 
 ## Users and roles
 
@@ -76,12 +79,24 @@ Super Admin / multisite stays out of product unless `spec.md` changes.
 3. Back up and restore database + uploads
 4. Upgrade to a newer binary without losing content
 
+### V2
+
+1. Set a featured image on a post or page and see it on the public view
+2. Give a page a parent and see that hierarchy in the admin list
+3. Switch permalinks to a date or post-name style and open a published post
+4. Filter the posts list and move several posts to trash in one action
+5. Read a published post from `/wp-json/wp/v2/posts`
+6. Open `/sitemap.xml` and see published posts
+7. Install a sample plugin that registers an editor and see that editor on the post screen
+
 ## Feature map
 
 Legend:
 
-- **R1–R5** — planned release
+- **R1–R5** — version 1.0 releases
+- **V2** — version 2 WordPress-parity release
 - **out** — not this product unless the product definition changes
+- **later** — after V2, including the official visual editor plugin
 
 ### Content
 
@@ -98,6 +113,11 @@ Legend:
 | Custom fields | R3 | |
 | Export WXR-like | R3 | |
 | Import WXR | R3 | Content only, no PHP |
+| Featured image | V2 | Media id on the post or page; shown on the public single view |
+| Page parent and order | V2 | Pages only |
+| Sticky post | V2 | |
+| Password-protected post | V2 | Public view asks for the password |
+| Close comments on one post | V2 | |
 
 ### Taxonomy
 
@@ -137,6 +157,9 @@ Legend:
 |---|---|---|
 | Home, single, page, archive, 404 | R1 | |
 | Pretty permalinks | R1 | Default `/{slug}` |
+| Permalink styles | V2 | `/{slug}`, `/post/{slug}`, and `/{year}/{month}/{day}/{slug}` |
+| XML sitemap | V2 | `/sitemap.xml` of published posts and pages |
+| oEmbed | V2 | `/oembed` for a published URL |
 | Default theme | R1 | Modern server-rendered HTML + CSS for public and admin |
 | Menus | R2 | |
 | Multiple themes | R2 | Directory per theme |
@@ -156,7 +179,10 @@ Legend:
 | Revision UI | R2 |
 | Menu UI | R2 |
 | Theme UI | R2 |
-| Richer editor | R4 |
+| Richer editor | R4 | Markdown toolbar; this stays the V2 default editor |
+| List filters and bulk actions | V2 | Status filter and bulk trash on posts and pages |
+| Featured image picker | V2 | |
+| Visual builder plugin | later | Elementor-like editor, shipped as an official plugin after V2 |
 
 ### Comments
 
@@ -181,6 +207,9 @@ Legend:
 | i18n | R3 | UI strings |
 | WASM plugins | R4 | Narrow API, not PHP |
 | Auto-update | R5 | Check + replace binary, admin confirms |
+| WordPress REST compatibility | V2 | `/wp-json/wp/v2` read for posts, pages, media, categories, and tags; write with application passwords |
+| Theme templates | V2 | HTML templates for home, single, page, archive, and 404; not PHP |
+| Editor plugin slot | V2 | A plugin may replace the post editor; default remains Markdown |
 | WordPress plugin compatibility | out | Needs PHP + WP API |
 | WordPress theme compatibility | out | PHP themes |
 | Multisite | out | |
@@ -203,14 +232,17 @@ RustPress does not execute WordPress code:
 - `wp-content/plugins`
 - `functions.php`
 - `the_loop()`
-- Gutenberg block JSON as the R1 document model
+- Gutenberg block JSON as the default document model
+
+V2 keeps Markdown as the stored body. The later visual editor plugin may store its own document and still publish sanitized HTML.
 
 ## Content format
 
 | Release | Body format |
 |---|---|
-| R1–R3 | Markdown stored as text, rendered to HTML, sanitized |
-| R4 | Richer editor may store a structured document; Markdown remains importable |
+| R1–R5 | Markdown stored as text, rendered to HTML, sanitized |
+| V2 | Markdown remains the default stored body |
+| later | Official visual editor plugin may store a structured document; Markdown stays importable |
 
 ## URLs
 
@@ -227,6 +259,9 @@ RustPress does not execute WordPress code:
 | `/category/{slug}/feed` | Category RSS | R2 |
 | `/tag/{slug}/feed` | Tag RSS | R2 |
 | `/uploads/...` | Media | R1 |
+| `/sitemap.xml` | XML sitemap | V2 |
+| `/oembed` | oEmbed JSON | V2 |
+| `/wp-json/wp/v2/...` | WordPress-compatible REST | V2 |
 
 ### Admin
 
@@ -269,12 +304,16 @@ R3: `default_role`, `api_enabled`
 - Hosted marketplace
 - CDN product
 - Multisite network
+- Gutenberg as the default V2 editor
+- Elementor or another visual builder inside the V2 core
 
 ## Locked defaults
 
 Until the user changes them:
 
-1. Editor: Markdown through R3
-2. Default permalink: `/{slug}`
-3. Default DB: SQLite
-4. PHP compatibility: out
+1. Editor: Markdown remains the default through V2
+2. Visual builder: later official plugin, Elementor-like, not V2 core
+3. Default permalink: `/{slug}`
+4. Default DB: SQLite
+5. PHP compatibility: out
+6. Version 2 means WordPress core jobs in Rust, not a PHP runtime

@@ -120,10 +120,14 @@ async fn update_saves_revision_and_restore_brings_it_back() {
     .await;
     let post_id = posts
         .split("/admin/posts/")
-        .nth(2)
-        .unwrap()
-        .split('"')
-        .next()
+        .find_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                None
+            } else {
+                Some(digits)
+            }
+        })
         .unwrap()
         .to_string();
 

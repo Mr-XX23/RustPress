@@ -9,11 +9,13 @@ use rustpress::{build_state, router};
 use tower::ServiceExt;
 
 fn temp_data_dir() -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    std::env::temp_dir().join(format!("rustpress-phase36-{nanos}"))
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("rustpress-phase36-{nanos}-{n}"))
 }
 
 async fn body_string(response: axum::http::Response<Body>) -> String {
@@ -212,7 +214,7 @@ async fn backup_restore_and_upgrade_keep_published_post() {
     std::fs::copy(backup.join("rustpress.db"), dir.join("rustpress.db")).unwrap();
 
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "22");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
     let app = router(state);
     let page = app
         .oneshot(

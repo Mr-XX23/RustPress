@@ -17,7 +17,7 @@ Each table is tagged with the release that introduces it. Do not create later ta
 | key | TEXT PK | |
 | value | TEXT | |
 
-Phase 1 writes `schema_phase = 1`. Phase 2 sets it to `2`. Phase 3 sets it to `3`. Phase 4 sets it to `4`. Phase 5 sets it to `5`. Phase 6 sets it to `6`. Phase 7 sets it to `7`. Phase 9 sets it to `9`. Phase 10 sets it to `10`. Phase 11 sets it to `11`. Phase 12 sets it to `12`. Phase 13 sets it to `13`. Phase 14 sets it to `14`. Phase 15 sets it to `15`. Phase 19 sets it to `19`. Phase 20 sets it to `20`. Later phases may update this or drop the table once real content tables exist.
+Phase 1 writes `schema_phase = 1`. Phase 2 sets it to `2`. Phase 3 sets it to `3`. Phase 4 sets it to `4`. Phase 5 sets it to `5`. Phase 6 sets it to `6`. Phase 7 sets it to `7`. Phase 9 sets it to `9`. Phase 10 sets it to `10`. Phase 11 sets it to `11`. Phase 12 sets it to `12`. Phase 13 sets it to `13`. Phase 14 sets it to `14`. Phase 15 sets it to `15`. Phase 19 sets it to `19`. Phase 20 sets it to `20`. Phase 39 sets it to `39`. Phase 40 sets it to `40`. Later phases may update this or drop the table once real content tables exist.
 
 SQLx also creates its own `_sqlx_migrations` table.
 
@@ -266,6 +266,21 @@ Primary key `(post_id, key)`.
 | wasm_path | TEXT | |
 | enabled | INTEGER | |
 | installed_at | TEXT | |
+
+## V2 tables and columns
+
+### `posts` changes
+
+- `featured_media_id` INTEGER NULL FK media
+- `parent_id` INTEGER NULL FK posts
+- `menu_order` INTEGER NOT NULL DEFAULT 0
+- `sticky` INTEGER NOT NULL DEFAULT 0 (posts only)
+- `comments_open` INTEGER NOT NULL DEFAULT 1
+- `password_hash` TEXT NULL (Argon2id)
+
+### `settings` changes
+
+- `permalink_style` is `slug`, `post`, or `date`. Default `slug` keeps `/{slug}`.
 
 ## Invariants
 

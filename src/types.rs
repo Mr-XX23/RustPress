@@ -10,7 +10,7 @@ pub struct PostType {
     pub public: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Field {
     pub key: String,
     pub label: String,

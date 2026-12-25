@@ -5,7 +5,7 @@ use crate::users::User;
 
 const PRIMARY: &str = "primary";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct NavItem {
     pub id: i64,
     pub label: String,
@@ -196,9 +196,11 @@ async fn load_items(pool: &Pool, public_only: bool) -> Result<Vec<NavItem>, AppE
             Option<i64>,
             Option<String>,
             Option<String>,
+            Option<String>,
+            Option<String>,
         ),
     >(
-        "SELECT mi.id, mi.label, mi.url, mi.post_id, p.slug, p.status
+        "SELECT mi.id, mi.label, mi.url, mi.post_id, p.slug, p.status, p.post_type, p.published_at
          FROM menu_items mi
          JOIN menus m ON m.id = mi.menu_id
          LEFT JOIN posts p ON p.id = mi.post_id
@@ -208,11 +210,17 @@ async fn load_items(pool: &Pool, public_only: bool) -> Result<Vec<NavItem>, AppE
     .bind(PRIMARY)
     .fetch_all(pool)
     .await?;
+    let style = crate::settings::permalink_style(pool).await?;
     let mut items = Vec::new();
-    for (id, label, url, post_id, slug, status) in rows {
+    for (id, label, url, post_id, slug, status, post_type, published_at) in rows {
         let href = if post_id.is_some() {
-            match (slug, status.as_deref()) {
-                (Some(slug), Some("published")) => format!("/{slug}"),
+            match (slug, status.as_deref(), post_type) {
+                (Some(slug), Some("published"), Some(post_type)) => crate::content::permalink_for(
+                    &style,
+                    &post_type,
+                    &slug,
+                    published_at.as_deref(),
+                ),
                 _ if public_only => continue,
                 _ => String::from("#"),
             }

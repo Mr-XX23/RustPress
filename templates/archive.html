@@ -14,7 +14,7 @@
   <div class="post-list">
     {% for post in posts %}
     <article class="post-card">
-      <h2><a href="/{{ post.slug }}">{{ post.title }}</a></h2>
+      <h2><a href="{{ post.href }}">{{ post.title }}</a></h2>
       <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
     </article>
     {% endfor %}

@@ -110,3 +110,52 @@ fn read_css(themes_dir: &Path, slug: &str) -> Option<String> {
     let path: PathBuf = themes_dir.join(slug).join("style.css");
     std::fs::read_to_string(path).ok()
 }
+
+pub fn theme_source(themes_dir: &Path, active: &str, names: &[&str]) -> Option<String> {
+    for slug in theme_chain(themes_dir, active) {
+        for name in names {
+            if let Some(html) = read_template(themes_dir, &slug, name) {
+                return Some(html);
+            }
+        }
+    }
+    None
+}
+
+pub fn render_source(source: &str, ctx: impl serde::Serialize) -> Result<String, AppError> {
+    let mut env = minijinja::Environment::new();
+    env.add_template("theme.html", source)
+        .map_err(|e| AppError::Template(e.to_string()))?;
+    env.get_template("theme.html")
+        .map_err(|e| AppError::Template(e.to_string()))?
+        .render(minijinja::value::Serde(ctx))
+        .map_err(|e| AppError::Template(e.to_string()))
+}
+
+fn theme_chain(themes_dir: &Path, active: &str) -> Vec<String> {
+    let mut chain = Vec::new();
+    if valid_slug(active) {
+        chain.push(active.to_string());
+        if let Some(css) = read_css(themes_dir, active)
+            && let Some(parent) = parent_slug(&css).filter(|parent| parent != active)
+        {
+            chain.push(parent);
+        }
+    }
+    if !chain.iter().any(|slug| slug == DEFAULT_THEME) {
+        chain.push(DEFAULT_THEME.to_string());
+    }
+    chain
+}
+
+fn read_template(themes_dir: &Path, slug: &str, name: &str) -> Option<String> {
+    if !valid_slug(slug)
+        || !matches!(
+            name,
+            "home.html" | "single.html" | "page.html" | "archive.html" | "404.html"
+        )
+    {
+        return None;
+    }
+    std::fs::read_to_string(themes_dir.join(slug).join(name)).ok()
+}

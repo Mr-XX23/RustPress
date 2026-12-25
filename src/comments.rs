@@ -4,7 +4,7 @@ use crate::auth;
 use crate::error::AppError;
 use crate::users::User;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Comment {
     pub id: i64,
     pub post_id: i64,

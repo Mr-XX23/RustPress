@@ -7,7 +7,9 @@ WordPress-class CMS written in Rust.
 
 Self-hosted publishing CMS: posts, pages, users, media, and a public site, built as one Rust binary.
 
-Current version: **1.0.0**. See [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/Mr-XX23/RustPress/releases).
+Current version: **2.0.0**. See [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/Mr-XX23/RustPress/releases).
+
+Version 2 keeps WordPress core jobs in Rust. The default editor stays Markdown. A visual builder like Elementor is a later official plugin.
 
 These docs describe the **whole product**: planning, build, harden, package, deploy, and operate.
 
@@ -45,11 +47,11 @@ RustPress ships its own runtime. PHP WordPress themes and plugins do not load. A
 9. [checklist.md](checklist.md) — master done/not-done list
 10. [progress.md](progress.md) — what is shipped right now
 
-## Release 1.0.0
+## Release 2.0.0
 
 Install from a release binary, or build from source.
 
-1. Download `rustpress.exe` (Windows) or `rustpress` (Linux) from the [v1.0.0 release](https://github.com/Mr-XX23/RustPress/releases/tag/v1.0.0).
+1. Download `rustpress.exe` (Windows) or `rustpress` (Linux) from the [v2.0.0 release](https://github.com/Mr-XX23/RustPress/releases/tag/v2.0.0).
 2. Put themes from this repo next to the binary, or set `RUSTPRESS_THEMES`.
 3. Start the binary and open `/setup`.
 
@@ -81,6 +83,6 @@ cargo test
 
 Admin writes need a signed-in session and the form CSRF token. Responses include `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy`.
 
-Public themes live in `./themes/{slug}/style.css`. `GET /api/v1/posts` and `GET /api/v1/pages` return published items. Each item includes `body_markdown` and sanitized `body_html`.
+Public themes live in `./themes/{slug}/style.css`. A theme may also ship `home.html`, `single.html`, `page.html`, `archive.html`, and `404.html`. A missing file falls back to the default public template. `GET /api/v1/posts` and `GET /api/v1/pages` return published items. Each item includes `body_markdown` and sanitized `body_html`. `GET /wp-json/wp/v2/posts`, `/pages`, `/media`, `/categories`, and `/tags` return published content in the WordPress REST shape. `POST /wp-json/wp/v2/posts` creates a post when the request sends an application password with HTTP Basic auth. `GET /sitemap.xml` lists published posts and pages. `GET /oembed?url=` returns the title of a published URL. An enabled plugin that exports `editor_html` replaces the Markdown editor until it is disabled.
 
 Project tracking lives in [progress.md](progress.md) and [checklist.md](checklist.md).

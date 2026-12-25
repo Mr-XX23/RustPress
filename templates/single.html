@@ -4,6 +4,23 @@
   <article class="article">
     <p><a href="/">Back to home</a></p>
     <h1>{{ title }}</h1>
+    {% if needs_password %}
+    <p>This post is password protected.</p>
+    {% if !password_error.is_empty() %}
+    <p class="alert" role="alert">{{ password_error }}</p>
+    {% endif %}
+    <form class="panel" method="post" action="{{ view_path }}" aria-labelledby="post-password-heading">
+      <h2 class="visually-hidden" id="post-password-heading">Post password</h2>
+      <div class="field">
+        <label for="password">Password <span aria-hidden="true">*</span></label>
+        <input id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <p><button type="submit">Unlock</button></p>
+    </form>
+    {% else %}
+    {% if !featured_url.is_empty() %}
+    <p class="featured-image"><img src="{{ featured_url }}" alt="{{ featured_alt }}"></p>
+    {% endif %}
     {% if !categories.is_empty() || !tags.is_empty() %}
     <p class="term-list">
       {% for term in categories %}
@@ -30,7 +47,9 @@
     </p>
     {% endif %}
     <div class="prose">{{ body_html|safe }}</div>
+    {% endif %}
   </article>
+  {% if comments_open %}
   <section class="comments" aria-labelledby="comments-heading">
     <h2 id="comments-heading">Comments</h2>
     {% if !comment_notice.is_empty() %}
@@ -74,4 +93,5 @@
       <p><button type="submit">Submit comment</button></p>
     </form>
   </section>
+  {% endif %}
 {% endblock %}

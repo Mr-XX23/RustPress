@@ -210,6 +210,12 @@ pub async fn import_wxr(
                 scheduled_at: "",
                 categories: &categories,
                 tags: &tags,
+                featured_media_id: None,
+                parent_id: None,
+                menu_order: 0,
+                sticky: false,
+                comments_open: true,
+                password: None,
             },
         )
         .await?;

@@ -225,12 +225,15 @@ async fn published_post_is_public_draft_and_trash_are_not() {
     .await;
     let id = list
         .split("/admin/posts/")
-        .nth(2)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap()
-        .to_string();
+        .find_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                None
+            } else {
+                Some(digits)
+            }
+        })
+        .unwrap();
 
     let trash = app
         .clone()
@@ -271,12 +274,15 @@ async fn published_post_is_public_draft_and_trash_are_not() {
     .await;
     let page_id = pages
         .split("/admin/pages/")
-        .nth(2)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap()
-        .to_string();
+        .find_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                None
+            } else {
+                Some(digits)
+            }
+        })
+        .unwrap();
 
     let edit = app
         .clone()

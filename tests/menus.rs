@@ -143,10 +143,14 @@ async fn saved_menu_link_renders_on_the_public_site() {
     .await;
     let page_id = pages
         .split("/admin/pages/")
-        .nth(2)
-        .unwrap()
-        .split('"')
-        .next()
+        .find_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                None
+            } else {
+                Some(digits)
+            }
+        })
         .unwrap();
 
     let added = app

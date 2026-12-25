@@ -22,7 +22,7 @@ async fn sqlite_migrates_and_empty_site_redirects_to_setup() {
 
     let state = build_state(config).await.expect("db and migrations");
     assert!(db::db_file_exists(&db_path));
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "22");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
 
     let app = router(state);
     let response = app

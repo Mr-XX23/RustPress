@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="{{ chrome.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/theme.css">
+  <title>{{ site_title }}</title>
+  <link rel="alternate" type="application/rss+xml" title="{{ site_title }} RSS" href="/feed">
+</head>
+<body class="public-body">
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="/">{{ site_title }}</a>
+    <nav class="site-nav" aria-label="Primary">
+      <ul role="list">
+        {% for item in menu_items %}
+        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <search>
+      <form class="search-form" action="/search" method="get">
+        <label for="site-search">{{ chrome.search }}</label>
+        <input id="site-search" type="search" name="q" spellcheck="false" enterkeyhint="search">
+        <button type="submit">{{ chrome.search }}</button>
+      </form>
+    </search>
+  </header>
+  <main id="content" class="public-main" tabindex="-1">
+    <p class="theme-mark">Ink home</p>
+    <section class="hero">
+      <h1>{{ site_title }}</h1>
+      {% if site_tagline %}
+      <p>{{ site_tagline }}</p>
+      {% endif %}
+    </section>
+    {% if posts %}
+    <div class="post-list">
+      {% for post in posts %}
+      <article class="post-card">
+        <h2><a href="{{ post.href }}">{{ post.title }}</a></h2>
+        <div class="excerpt prose">{{ post.excerpt_html|safe }}</div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h2>No posts yet</h2>
+      <p class="muted">Published posts will show up here.</p>
+    </div>
+    {% endif %}
+  </main>
+  <footer class="site-footer">
+    {% if chrome.widget %}
+    <p>{{ chrome.widget }}</p>
+    {% endif %}
+    <p>{{ chrome.published_with }} <a href="/feed">{{ chrome.rss }}</a></p>
+  </footer>
+</body>
+</html>

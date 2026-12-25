@@ -165,6 +165,16 @@ pub async fn list(pool: &Pool) -> Result<Vec<Media>, AppError> {
     Ok(rows.into_iter().map(row_to_media).collect())
 }
 
+pub async fn find_by_id(pool: &Pool, id: i64) -> Result<Option<Media>, AppError> {
+    let row = sqlx::query_as::<_, (i64, String, String, i64, String, String, Option<i64>)>(
+        "SELECT id, original_name, mime, bytes, rel_path, alt, width FROM media WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(row_to_media))
+}
+
 pub async fn find_by_rel_path(pool: &Pool, rel_path: &str) -> Result<Option<Media>, AppError> {
     let row = sqlx::query_as::<_, (i64, String, String, i64, String, String, Option<i64>)>(
         "SELECT id, original_name, mime, bytes, rel_path, alt, width FROM media WHERE rel_path = $1",

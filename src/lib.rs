@@ -88,6 +88,21 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/pages/{id}",
             axum::routing::put(routes::api::update_page),
         )
+        .route(
+            "/wp-json/wp/v2/posts",
+            get(routes::wp::posts).post(routes::wp::create_post),
+        )
+        .route("/wp-json/wp/v2/posts/{id}", get(routes::wp::post))
+        .route("/wp-json/wp/v2/pages", get(routes::wp::pages))
+        .route("/wp-json/wp/v2/pages/{id}", get(routes::wp::page))
+        .route("/wp-json/wp/v2/media", get(routes::wp::media))
+        .route("/wp-json/wp/v2/media/{id}", get(routes::wp::media_item))
+        .route("/wp-json/wp/v2/categories", get(routes::wp::categories))
+        .route("/wp-json/wp/v2/categories/{id}", get(routes::wp::category))
+        .route("/wp-json/wp/v2/tags", get(routes::wp::tags))
+        .route("/wp-json/wp/v2/tags/{id}", get(routes::wp::tag))
+        .route("/sitemap.xml", get(routes::discover::sitemap))
+        .route("/oembed", get(routes::discover::oembed))
         .route("/search", get(routes::public::search))
         .route("/feed", get(routes::public::feed))
         .route("/category/{slug}", get(routes::public::category))
@@ -129,6 +144,7 @@ pub fn router(state: AppState) -> Router {
             get(routes::posts::list_posts).post(routes::posts::create_post),
         )
         .route("/admin/posts/new", get(routes::posts::new_post))
+        .route("/admin/posts/bulk", post(routes::posts::bulk_posts))
         .route(
             "/admin/posts/{id}",
             get(routes::posts::edit_post).post(routes::posts::update_post),
@@ -143,6 +159,7 @@ pub fn router(state: AppState) -> Router {
             get(routes::posts::list_pages).post(routes::posts::create_page),
         )
         .route("/admin/pages/new", get(routes::posts::new_page))
+        .route("/admin/pages/bulk", post(routes::posts::bulk_pages))
         .route(
             "/admin/pages/{id}",
             get(routes::posts::edit_page).post(routes::posts::update_page),
@@ -233,7 +250,18 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/security/disable", post(routes::security::disable))
         .route("/{slug}/comment", post(routes::public::submit_comment))
-        .route("/{slug}", get(routes::public::by_slug))
+        .route(
+            "/post/{slug}",
+            get(routes::public::by_post_slug).post(routes::public::unlock_post_slug),
+        )
+        .route(
+            "/{year}/{month}/{day}/{slug}",
+            get(routes::public::by_date).post(routes::public::unlock_date),
+        )
+        .route(
+            "/{slug}",
+            get(routes::public::by_slug).post(routes::public::unlock_slug),
+        )
         .fallback(routes::public::missing)
         .layer(middleware::from_fn_with_state(
             state.clone(),

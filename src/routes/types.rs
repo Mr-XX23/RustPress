@@ -342,6 +342,11 @@ async fn save_item(
     let item_slug = form.get("slug").map(String::as_str).unwrap_or("");
     let body = form.get("body_markdown").map(String::as_str).unwrap_or("");
     let status = form.get("status").map(String::as_str).unwrap_or("draft");
+    let existing = if let Some(id) = id {
+        content::find_by_id(&state.pool, id).await?
+    } else {
+        None
+    };
     match content::save(
         &state.pool,
         &state.data_dir,
@@ -356,6 +361,12 @@ async fn save_item(
             scheduled_at: "",
             categories: "",
             tags: "",
+            featured_media_id: existing.as_ref().and_then(|post| post.featured_media_id),
+            parent_id: None,
+            menu_order: existing.as_ref().map(|post| post.menu_order).unwrap_or(0),
+            sticky: false,
+            comments_open: existing.as_ref().is_none_or(|post| post.comments_open),
+            password: None,
         },
     )
     .await

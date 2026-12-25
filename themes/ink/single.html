@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="{{ chrome.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/theme.css">
+  <title>{{ title }} · {{ site_title }}</title>
+  <link rel="alternate" type="application/rss+xml" title="{{ site_title }} RSS" href="/feed">
+</head>
+<body class="public-body">
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="/">{{ site_title }}</a>
+    <nav class="site-nav" aria-label="Primary">
+      <ul role="list">
+        {% for item in menu_items %}
+        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <search>
+      <form class="search-form" action="/search" method="get">
+        <label for="site-search">{{ chrome.search }}</label>
+        <input id="site-search" type="search" name="q" spellcheck="false" enterkeyhint="search">
+        <button type="submit">{{ chrome.search }}</button>
+      </form>
+    </search>
+  </header>
+  <main id="content" class="public-main" tabindex="-1">
+    <p class="theme-mark">Ink single</p>
+    <article class="article">
+      <p><a href="/">Back to home</a></p>
+      <h1>{{ title }}</h1>
+      {% if needs_password %}
+      <p>This post is password protected.</p>
+      {% if password_error %}
+      <p class="alert" role="alert">{{ password_error }}</p>
+      {% endif %}
+      <form class="panel" method="post" action="{{ view_path }}" aria-labelledby="post-password-heading">
+        <h2 class="visually-hidden" id="post-password-heading">Post password</h2>
+        <div class="field">
+          <label for="password">Password <span aria-hidden="true">*</span></label>
+          <input id="password" name="password" type="password" required autocomplete="current-password">
+        </div>
+        <p><button type="submit">Unlock</button></p>
+      </form>
+      {% else %}
+      {% if featured_url %}
+      <p class="featured-image"><img src="{{ featured_url }}" alt="{{ featured_alt }}"></p>
+      {% endif %}
+      <div class="prose">{{ body_html|safe }}</div>
+      {% endif %}
+    </article>
+    {% if comments_open %}
+    <section class="comments" aria-labelledby="comments-heading">
+      <h2 id="comments-heading">Comments</h2>
+      {% if comment_notice %}
+      <p class="notice" role="status">{{ comment_notice }}</p>
+      {% endif %}
+      <h3 id="comment-form-heading">Leave a comment</h3>
+      {% if comment_error %}
+      <p class="alert" role="alert">{{ comment_error }}</p>
+      {% endif %}
+      <form class="comment-form" method="post" action="/{{ slug }}/comment" aria-labelledby="comment-form-heading">
+        <div class="field">
+          <label for="author_name">Name <span aria-hidden="true">*</span></label>
+          <input id="author_name" name="author_name" value="{{ comment_name }}" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="author_email">Email <span aria-hidden="true">*</span></label>
+          <input id="author_email" name="author_email" type="email" value="{{ comment_email }}" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="comment_body">Comment <span aria-hidden="true">*</span></label>
+          <textarea id="comment_body" name="body" rows="6" required>{{ comment_body }}</textarea>
+        </div>
+        <p><button type="submit">Submit comment</button></p>
+      </form>
+    </section>
+    {% endif %}
+  </main>
+  <footer class="site-footer">
+    <p>{{ chrome.published_with }} <a href="/feed">{{ chrome.rss }}</a></p>
+  </footer>
+</body>
+</html>

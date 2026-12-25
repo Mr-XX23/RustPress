@@ -40,7 +40,7 @@
   </section>
   <section class="panel">
     <h2>Install WASM plugin</h2>
-    <p class="hint">Plugins must export <code>on_publish</code> (and optionally other hook names). Max 2&nbsp;MiB.</p>
+    <p class="hint">Plugins must export <code>on_publish</code> (and optionally other hook names). An enabled plugin that exports <code>editor_html</code> replaces the Markdown editor. Max 2&nbsp;MiB.</p>
     <form method="post" action="/admin/plugins" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">

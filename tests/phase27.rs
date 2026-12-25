@@ -11,11 +11,13 @@ use rustpress::{build_state, router};
 use tower::ServiceExt;
 
 fn temp_data_dir() -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    std::env::temp_dir().join(format!("rustpress-phase27-{nanos}"))
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("rustpress-phase27-{nanos}-{n}"))
 }
 
 async fn body_string(response: axum::http::Response<Body>) -> String {

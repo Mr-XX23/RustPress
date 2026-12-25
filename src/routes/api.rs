@@ -98,14 +98,17 @@ async fn write_item(
     if post_type == "page" && !users::can_manage_pages(&user) {
         return Ok(json_status(StatusCode::FORBIDDEN, "forbidden"));
     }
-    if let Some(id) = id {
+    let existing = if let Some(id) = id {
         let Some(existing) = content::find_by_id(&state.pool, id).await? else {
             return Ok(json_status(StatusCode::NOT_FOUND, "Missing item."));
         };
         if existing.post_type != post_type || !content::can_edit(&user, existing.author_id) {
             return Ok(json_status(StatusCode::FORBIDDEN, "forbidden"));
         }
-    }
+        Some(existing)
+    } else {
+        None
+    };
     let saved = content::save(
         &state.pool,
         &state.data_dir,
@@ -120,6 +123,12 @@ async fn write_item(
             scheduled_at: "",
             categories: "",
             tags: "",
+            featured_media_id: existing.as_ref().and_then(|post| post.featured_media_id),
+            parent_id: existing.as_ref().and_then(|post| post.parent_id),
+            menu_order: existing.as_ref().map(|post| post.menu_order).unwrap_or(0),
+            sticky: existing.as_ref().is_some_and(|post| post.sticky),
+            comments_open: existing.as_ref().is_none_or(|post| post.comments_open),
+            password: None,
         },
     )
     .await;
@@ -135,7 +144,10 @@ async fn write_item(
     }
 }
 
-async fn api_user(state: &AppState, headers: &HeaderMap) -> Result<Option<User>, AppError> {
+pub(crate) async fn api_user(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<User>, AppError> {
     let Some(value) = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -157,13 +169,29 @@ async fn api_user(state: &AppState, headers: &HeaderMap) -> Result<Option<User>,
     app_passwords::authenticate(&state.pool, login, secret).await
 }
 
+fn public_body_markdown(post: &content::Post) -> String {
+    if post.password_protected() {
+        String::new()
+    } else {
+        post.body_markdown.clone()
+    }
+}
+
+fn public_body_html(post: &content::Post) -> String {
+    if post.password_protected() {
+        String::new()
+    } else {
+        markdown_to_html(&post.body_markdown)
+    }
+}
+
 fn json_item(status: StatusCode, post: &content::Post) -> Result<Response, AppError> {
     let item = ApiItem {
         id: post.id,
         slug: post.slug.clone(),
         title: post.title.clone(),
-        body_html: markdown_to_html(&post.body_markdown),
-        body_markdown: post.body_markdown.clone(),
+        body_html: public_body_html(post),
+        body_markdown: public_body_markdown(post),
     };
     let body = serde_json::to_vec(&item).map_err(|e| AppError::Template(e.to_string()))?;
     Ok((
@@ -188,12 +216,16 @@ async fn list(state: &AppState, post_type: &str) -> Result<Response, AppError> {
     let items = content::list_published(&state.pool, post_type)
         .await?
         .into_iter()
-        .map(|post| ApiItem {
-            id: post.id,
-            slug: post.slug,
-            title: post.title,
-            body_html: markdown_to_html(&post.body_markdown),
-            body_markdown: post.body_markdown,
+        .map(|post| {
+            let body_html = public_body_html(&post);
+            let body_markdown = public_body_markdown(&post);
+            ApiItem {
+                id: post.id,
+                slug: post.slug,
+                title: post.title,
+                body_html,
+                body_markdown,
+            }
         })
         .collect::<Vec<_>>();
     let body = serde_json::to_vec(&items).map_err(|e| AppError::Template(e.to_string()))?;

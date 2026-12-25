@@ -8,20 +8,58 @@
     </div>
     <a class="button" href="{{ new_href }}">Add new</a>
   </div>
+  <search>
+    <form class="list-tools" method="get" action="{{ list_href }}" aria-labelledby="list-filter-heading">
+      <h2 class="visually-hidden" id="list-filter-heading">Filter {{ heading|lower }}</h2>
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value=""{% if status.is_empty() %} selected{% endif %}>All</option>
+          <option value="draft"{% if status == "draft" %} selected{% endif %}>Draft</option>
+          <option value="pending"{% if status == "pending" %} selected{% endif %}>Pending review</option>
+          <option value="published"{% if status == "published" %} selected{% endif %}>Published</option>
+          <option value="private"{% if status == "private" %} selected{% endif %}>Private</option>
+          <option value="scheduled"{% if status == "scheduled" %} selected{% endif %}>Scheduled</option>
+          <option value="trash"{% if status == "trash" %} selected{% endif %}>Trash</option>
+        </select>
+      </div>
+      <p><button type="submit">Filter</button></p>
+    </form>
+  </search>
   {% if items.is_empty() %}
   <div class="empty-state">
+    {% if filtered %}
+    <h2>No matches</h2>
+    <p class="muted">No {{ heading|lower }} have this status.</p>
+    {% else %}
     <h2>Nothing here yet</h2>
     <p class="muted">Add the first item to get started.</p>
     <p><a class="button" href="{{ new_href }}">Add new</a></p>
+    {% endif %}
   </div>
   {% else %}
+  {% if status != "trash" %}
+  <form id="bulk-form" class="list-tools" method="post" action="{{ bulk_href }}" aria-labelledby="bulk-heading">
+    <h2 class="visually-hidden" id="bulk-heading">Bulk actions</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="status" value="{{ status }}">
+    <p><button class="danger" type="submit">Trash selected</button></p>
+  </form>
+  {% endif %}
   <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="content-table-caption">
     <table>
       <caption class="visually-hidden" id="content-table-caption">{{ heading }}</caption>
       <thead>
         <tr>
+          {% if status != "trash" %}
+          <th scope="col">Select</th>
+          {% endif %}
           <th scope="col">Title</th>
           <th scope="col">Status</th>
+          {% if show_tree %}
+          <th scope="col">Parent</th>
+          <th scope="col">Order</th>
+          {% endif %}
           <th scope="col">Slug</th>
           <th scope="col">Actions</th>
         </tr>
@@ -29,14 +67,28 @@
       <tbody>
         {% for item in items %}
         <tr>
+          {% if status != "trash" %}
+          <td data-label="Select">
+            {% if item.status != "trash" %}
+            <label class="select-row">
+              <input type="checkbox" form="bulk-form" name="ids" value="{{ item.id }}">
+              <span class="visually-hidden">Select {{ item.title }}</span>
+            </label>
+            {% endif %}
+          </td>
+          {% endif %}
           <th scope="row">{{ item.title }}</th>
           <td data-label="Status"><span class="badge {{ item.status }}">{{ item.status }}</span></td>
+          {% if show_tree %}
+          <td data-label="Parent">{% if item.parent_title.is_empty() %}—{% else %}{{ item.parent_title }}{% endif %}</td>
+          <td data-label="Order">{{ item.menu_order }}</td>
+          {% endif %}
           <td data-label="Slug"><code>/{{ item.slug }}</code></td>
           <td data-label="Actions">
             <div class="row-actions">
               <a class="button button-secondary" href="/admin/{{ item.post_type }}s/{{ item.id }}">Edit<span class="visually-hidden"> {{ item.title }}</span></a>
               {% if item.status == "published" %}
-              <a class="button button-secondary" href="/{{ item.slug }}">View<span class="visually-hidden"> {{ item.title }}</span></a>
+              <a class="button button-secondary" href="{{ item.href }}">View<span class="visually-hidden"> {{ item.title }}</span></a>
               {% endif %}
               {% if item.status != "trash" %}
               <form method="post" action="/admin/{{ item.post_type }}s/{{ item.id }}/trash">

@@ -36,6 +36,14 @@
       <label for="footer_widget">Footer text</label>
       <textarea id="footer_widget" name="footer_widget" maxlength="500" rows="3">{{ footer_widget }}</textarea>
     </div>
+    <div class="field">
+      <label for="permalink_style">Permalinks</label>
+      <select id="permalink_style" name="permalink_style">
+        <option value="slug"{% if permalink_style == "slug" %} selected{% endif %}>/{slug}</option>
+        <option value="post"{% if permalink_style == "post" %} selected{% endif %}>/post/{slug}</option>
+        <option value="date"{% if permalink_style == "date" %} selected{% endif %}>/{year}/{month}/{day}/{slug}</option>
+      </select>
+    </div>
     <h2>Mail</h2>
     {% if smtp_from_env %}
     <p class="hint">SMTP is set by environment variables and overrides these fields.</p>

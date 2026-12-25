@@ -5,7 +5,8 @@ use crate::error::AppError;
 use crate::users::User;
 
 const RESERVED_SLUGS: &[&str] = &[
-    "admin", "setup", "search", "category", "tag", "feed", "uploads", "static",
+    "admin", "setup", "search", "category", "tag", "feed", "uploads", "static", "post", "wp-json",
+    "sitemap", "oembed",
 ];
 
 #[derive(Clone, Debug)]
@@ -18,6 +19,21 @@ pub struct Post {
     pub slug: String,
     pub body_markdown: String,
     pub excerpt: String,
+    pub featured_media_id: Option<i64>,
+    pub parent_id: Option<i64>,
+    pub menu_order: i64,
+    pub sticky: bool,
+    pub comments_open: bool,
+    pub password_hash: Option<String>,
+    pub published_at: Option<String>,
+}
+
+impl Post {
+    pub fn password_protected(&self) -> bool {
+        self.password_hash
+            .as_ref()
+            .is_some_and(|hash| !hash.is_empty())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -83,18 +99,20 @@ pub async fn list_admin(
     author_id: Option<i64>,
 ) -> Result<Vec<Post>, AppError> {
     let rows = if let Some(author_id) = author_id {
-        sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
-             FROM posts WHERE post_type = $1 AND author_id = $2 ORDER BY updated_at DESC",
+        sqlx::query_as::<_, PostRow>(
+            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
+             FROM posts WHERE post_type = $1 AND author_id = $2
+             ORDER BY CASE WHEN $1 = 'page' THEN menu_order ELSE 0 END, updated_at DESC",
         )
         .bind(post_type)
         .bind(author_id)
         .fetch_all(pool)
         .await?
     } else {
-        sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
-             FROM posts WHERE post_type = $1 ORDER BY updated_at DESC",
+        sqlx::query_as::<_, PostRow>(
+            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
+             FROM posts WHERE post_type = $1
+             ORDER BY CASE WHEN $1 = 'page' THEN menu_order ELSE 0 END, updated_at DESC",
         )
         .bind(post_type)
         .fetch_all(pool)
@@ -104,11 +122,11 @@ pub async fn list_admin(
 }
 
 pub async fn list_published_posts(pool: &Pool, limit: i64) -> Result<Vec<Post>, AppError> {
-    let rows = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
          FROM posts
          WHERE post_type = 'post' AND status = 'published'
-         ORDER BY published_at DESC
+         ORDER BY sticky DESC, published_at DESC
          LIMIT $1",
     )
     .bind(limit)
@@ -118,8 +136,8 @@ pub async fn list_published_posts(pool: &Pool, limit: i64) -> Result<Vec<Post>, 
 }
 
 pub async fn list_published(pool: &Pool, post_type: &str) -> Result<Vec<Post>, AppError> {
-    let rows = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
          FROM posts
          WHERE post_type = $1 AND status = 'published'
          ORDER BY published_at DESC",
@@ -130,9 +148,22 @@ pub async fn list_published(pool: &Pool, post_type: &str) -> Result<Vec<Post>, A
     Ok(rows.into_iter().map(row_to_post).collect())
 }
 
+pub async fn find_published_post(pool: &Pool, slug: &str) -> Result<Option<Post>, AppError> {
+    let row = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
+         FROM posts
+         WHERE slug = $1 AND post_type = 'post' AND status = 'published'
+         LIMIT 1",
+    )
+    .bind(slug)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(row_to_post))
+}
+
 pub async fn find_published(pool: &Pool, slug: &str) -> Result<Option<Post>, AppError> {
-    let row = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
+    let row = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
          FROM posts
          WHERE slug = $1 AND status = 'published'
            AND (
@@ -149,8 +180,8 @@ pub async fn find_published(pool: &Pool, slug: &str) -> Result<Option<Post>, App
 }
 
 pub async fn find_by_id(pool: &Pool, id: i64) -> Result<Option<Post>, AppError> {
-    let row = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
+    let row = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
          FROM posts WHERE id = $1",
     )
     .bind(id)
@@ -159,7 +190,7 @@ pub async fn find_by_id(pool: &Pool, id: i64) -> Result<Option<Post>, AppError> 
     Ok(row.map(row_to_post))
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Term {
     pub name: String,
     pub slug: String,
@@ -177,6 +208,12 @@ pub struct SaveInput<'a> {
     pub scheduled_at: &'a str,
     pub categories: &'a str,
     pub tags: &'a str,
+    pub featured_media_id: Option<i64>,
+    pub parent_id: Option<i64>,
+    pub menu_order: i64,
+    pub sticky: bool,
+    pub comments_open: bool,
+    pub password: Option<String>,
 }
 
 pub async fn save(
@@ -195,7 +232,17 @@ pub async fn save(
         scheduled_at: scheduled_input,
         categories,
         tags,
+        featured_media_id,
+        parent_id,
+        menu_order,
+        sticky,
+        comments_open,
+        password,
     } = input;
+    let featured_media_id = checked_featured_image(pool, featured_media_id).await?;
+    let parent_id = checked_parent(pool, post_type, existing_id, parent_id).await?;
+    let sticky = post_type == "post" && sticky;
+    let password_hash = next_password_hash(pool, existing_id, password).await?;
     if title.trim().is_empty() {
         return Err(AppError::Invalid("Title is required.".into()));
     }
@@ -259,7 +306,9 @@ pub async fn save(
         };
         sqlx::query(
             "UPDATE posts SET title = $1, slug = $2, body_markdown = $3, excerpt = $4, status = $5,
-             published_at = $6, scheduled_at = $7, updated_at = $8 WHERE id = $9",
+             published_at = $6, scheduled_at = $7, updated_at = $8, featured_media_id = $9,
+             parent_id = $10, menu_order = $11, sticky = $12, comments_open = $13,
+             password_hash = $14 WHERE id = $15",
         )
         .bind(title.trim())
         .bind(&slug)
@@ -269,6 +318,12 @@ pub async fn save(
         .bind(published_at)
         .bind(&scheduled_at)
         .bind(&now)
+        .bind(featured_media_id)
+        .bind(parent_id)
+        .bind(menu_order)
+        .bind(if sticky { 1 } else { 0 })
+        .bind(if comments_open { 1 } else { 0 })
+        .bind(&password_hash)
         .bind(id)
         .execute(pool)
         .await?;
@@ -281,8 +336,9 @@ pub async fn save(
     } else {
         let id = sqlx::query_scalar(
             "INSERT INTO posts (author_id, post_type, status, title, slug, body_markdown, excerpt,
-             published_at, scheduled_at, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+             published_at, scheduled_at, created_at, updated_at, featured_media_id, parent_id, menu_order,
+             sticky, comments_open, password_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id",
         )
         .bind(author_id)
         .bind(post_type)
@@ -295,6 +351,12 @@ pub async fn save(
         .bind(&scheduled_at)
         .bind(&now)
         .bind(&now)
+        .bind(featured_media_id)
+        .bind(parent_id)
+        .bind(menu_order)
+        .bind(if sticky { 1 } else { 0 })
+        .bind(if comments_open { 1 } else { 0 })
+        .bind(&password_hash)
         .fetch_one(pool)
         .await?;
         sync_terms(pool, id, post_type, categories, tags).await?;
@@ -504,6 +566,52 @@ pub async fn term_names(pool: &Pool, post_id: i64, taxonomy: &str) -> Result<Str
         .join(", "))
 }
 
+pub struct ListedTerm {
+    pub id: i64,
+    pub name: String,
+    pub slug: String,
+    pub count: i64,
+}
+
+pub async fn list_terms(pool: &Pool, taxonomy: &str) -> Result<Vec<ListedTerm>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, String, String, i64)>(
+        "SELECT t.id, t.name, t.slug,
+                (SELECT COUNT(*) FROM post_terms pt
+                 JOIN posts p ON p.id = pt.post_id
+                 WHERE pt.term_id = t.id AND p.post_type = 'post' AND p.status = 'published')
+         FROM terms t
+         WHERE t.taxonomy = $1
+         ORDER BY t.name",
+    )
+    .bind(taxonomy)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, slug, count)| ListedTerm {
+            id,
+            name,
+            slug,
+            count,
+        })
+        .collect())
+}
+
+pub async fn term_ids(pool: &Pool, post_id: i64, taxonomy: &str) -> Result<Vec<i64>, AppError> {
+    let ids = sqlx::query_scalar::<_, i64>(
+        "SELECT t.id
+         FROM terms t
+         JOIN post_terms pt ON pt.term_id = t.id
+         WHERE pt.post_id = $1 AND t.taxonomy = $2
+         ORDER BY t.name",
+    )
+    .bind(post_id)
+    .bind(taxonomy)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
 pub async fn find_term(pool: &Pool, taxonomy: &str, slug: &str) -> Result<Option<Term>, AppError> {
     let row = sqlx::query_as::<_, (String, String, String)>(
         "SELECT name, slug, taxonomy FROM terms WHERE taxonomy = $1 AND slug = $2",
@@ -524,8 +632,8 @@ pub async fn list_published_for_term(
     taxonomy: &str,
     slug: &str,
 ) -> Result<Vec<Post>, AppError> {
-    let rows = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT p.id, p.author_id, p.post_type, p.status, p.title, p.slug, p.body_markdown, p.excerpt
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT p.id, p.author_id, p.post_type, p.status, p.title, p.slug, p.body_markdown, p.excerpt, p.featured_media_id, p.parent_id, p.menu_order, p.sticky, p.comments_open, p.password_hash, p.published_at
          FROM posts p
          JOIN post_terms pt ON pt.post_id = p.id
          JOIN terms t ON t.id = pt.term_id
@@ -546,10 +654,11 @@ pub async fn search_published(pool: &Pool, query: &str) -> Result<Vec<Post>, App
     }
     if crate::db::is_postgres() {
         let pattern = format!("%{needle}%");
-        let rows = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt
+        let rows = sqlx::query_as::<_, PostRow>(
+            "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
              FROM posts
              WHERE post_type = 'post' AND status = 'published'
+               AND (password_hash IS NULL OR password_hash = '')
                AND (title ILIKE $1 OR body_markdown ILIKE $1)
              ORDER BY published_at DESC
              LIMIT 20",
@@ -563,12 +672,13 @@ pub async fn search_published(pool: &Pool, query: &str) -> Result<Vec<Post>, App
     let Some(match_query) = fts_query(needle) else {
         return Ok(Vec::new());
     };
-    let rows = sqlx::query_as::<_, (i64, i64, String, String, String, String, String, String)>(
-        "SELECT p.id, p.author_id, p.post_type, p.status, p.title, p.slug, p.body_markdown, p.excerpt
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT p.id, p.author_id, p.post_type, p.status, p.title, p.slug, p.body_markdown, p.excerpt, p.featured_media_id, p.parent_id, p.menu_order, p.sticky, p.comments_open, p.password_hash, p.published_at
          FROM posts_fts
          JOIN posts p ON p.id = posts_fts.rowid
          WHERE posts_fts MATCH $1
            AND p.post_type = 'post' AND p.status = 'published'
+           AND (p.password_hash IS NULL OR p.password_hash = '')
          ORDER BY p.published_at DESC
          LIMIT 20",
     )
@@ -584,11 +694,16 @@ pub struct FeedPost {
     pub slug: String,
     pub excerpt: String,
     pub published_at: String,
+    pub path: String,
 }
 
-pub async fn list_feed_posts(pool: &Pool, limit: i64) -> Result<Vec<FeedPost>, AppError> {
-    let rows = sqlx::query_as::<_, (String, String, String, Option<String>)>(
-        "SELECT title, slug, excerpt, published_at
+pub async fn list_feed_posts(
+    pool: &Pool,
+    limit: i64,
+    permalink_style: &str,
+) -> Result<Vec<FeedPost>, AppError> {
+    let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>)>(
+        "SELECT title, slug, excerpt, published_at, password_hash
          FROM posts
          WHERE post_type = 'post' AND status = 'published'
          ORDER BY published_at DESC
@@ -597,16 +712,20 @@ pub async fn list_feed_posts(pool: &Pool, limit: i64) -> Result<Vec<FeedPost>, A
     .bind(limit)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(row_to_feed).collect())
+    Ok(rows
+        .into_iter()
+        .map(|row| row_to_feed(row, permalink_style))
+        .collect())
 }
 
 pub async fn list_feed_for_term(
     pool: &Pool,
     taxonomy: &str,
     slug: &str,
+    permalink_style: &str,
 ) -> Result<Vec<FeedPost>, AppError> {
-    let rows = sqlx::query_as::<_, (String, String, String, Option<String>)>(
-        "SELECT p.title, p.slug, p.excerpt, p.published_at
+    let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>)>(
+        "SELECT p.title, p.slug, p.excerpt, p.published_at, p.password_hash
          FROM posts p
          JOIN post_terms pt ON pt.post_id = p.id
          JOIN terms t ON t.id = pt.term_id
@@ -618,15 +737,29 @@ pub async fn list_feed_for_term(
     .bind(slug)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(row_to_feed).collect())
+    Ok(rows
+        .into_iter()
+        .map(|row| row_to_feed(row, permalink_style))
+        .collect())
 }
 
-fn row_to_feed(row: (String, String, String, Option<String>)) -> FeedPost {
+fn row_to_feed(
+    row: (String, String, String, Option<String>, Option<String>),
+    permalink_style: &str,
+) -> FeedPost {
+    let protected = row.4.as_ref().is_some_and(|hash| !hash.is_empty());
+    let published_at = row.3.clone().unwrap_or_default();
+    let path = permalink_for(permalink_style, "post", &row.1, row.3.as_deref());
     FeedPost {
         title: row.0,
         slug: row.1,
-        excerpt: row.2,
-        published_at: row.3.unwrap_or_default(),
+        excerpt: if protected {
+            "This post is password protected.".into()
+        } else {
+            row.2
+        },
+        published_at,
+        path,
     }
 }
 
@@ -734,7 +867,25 @@ fn excerpt_from(body: &str) -> String {
     body.chars().take(180).collect()
 }
 
-fn row_to_post(row: (i64, i64, String, String, String, String, String, String)) -> Post {
+type PostRow = (
+    i64,
+    i64,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Option<i64>,
+    Option<i64>,
+    i64,
+    i64,
+    i64,
+    Option<String>,
+    Option<String>,
+);
+
+fn row_to_post(row: PostRow) -> Post {
     Post {
         id: row.0,
         author_id: row.1,
@@ -744,6 +895,161 @@ fn row_to_post(row: (i64, i64, String, String, String, String, String, String)) 
         slug: row.5,
         body_markdown: row.6,
         excerpt: row.7,
+        featured_media_id: row.8,
+        parent_id: row.9,
+        menu_order: row.10,
+        sticky: row.11 != 0,
+        comments_open: row.12 != 0,
+        password_hash: row.13.filter(|hash| !hash.is_empty()),
+        published_at: row.14,
+    }
+}
+
+async fn checked_featured_image(
+    pool: &Pool,
+    featured_media_id: Option<i64>,
+) -> Result<Option<i64>, AppError> {
+    let Some(id) = featured_media_id.filter(|id| *id > 0) else {
+        return Ok(None);
+    };
+    let Some(item) = crate::media::find_by_id(pool, id).await? else {
+        return Err(AppError::Invalid(
+            "Choose an image from the media library.".into(),
+        ));
+    };
+    if !item.is_image() {
+        return Err(AppError::Invalid("Featured image must be an image.".into()));
+    }
+    Ok(Some(id))
+}
+
+async fn checked_parent(
+    pool: &Pool,
+    post_type: &str,
+    existing_id: Option<i64>,
+    parent_id: Option<i64>,
+) -> Result<Option<i64>, AppError> {
+    if post_type != "page" {
+        return Ok(None);
+    }
+    let Some(parent_id) = parent_id.filter(|id| *id > 0) else {
+        return Ok(None);
+    };
+    if existing_id == Some(parent_id) {
+        return Err(AppError::Invalid("A page cannot be its own parent.".into()));
+    }
+    let Some(parent) = find_by_id(pool, parent_id).await? else {
+        return Err(AppError::Invalid(
+            "Choose an existing page as the parent.".into(),
+        ));
+    };
+    if parent.post_type != "page" || parent.status == "trash" {
+        return Err(AppError::Invalid(
+            "Choose an existing page as the parent.".into(),
+        ));
+    }
+    let mut walk = parent.parent_id;
+    let mut hops = 0;
+    while let Some(id) = walk {
+        if existing_id == Some(id) || hops > 32 {
+            return Err(AppError::Invalid("That parent would make a loop.".into()));
+        }
+        walk = find_by_id(pool, id).await?.and_then(|page| page.parent_id);
+        hops += 1;
+    }
+    Ok(Some(parent_id))
+}
+
+pub async fn parent_title(pool: &Pool, parent_id: Option<i64>) -> Result<String, AppError> {
+    let Some(parent_id) = parent_id else {
+        return Ok(String::new());
+    };
+    Ok(find_by_id(pool, parent_id)
+        .await?
+        .map(|page| page.title)
+        .unwrap_or_default())
+}
+
+pub fn parse_optional_id(raw: &str) -> Option<i64> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw == "0" {
+        None
+    } else {
+        raw.parse().ok()
+    }
+}
+
+pub fn parse_menu_order(raw: &str) -> Result<i64, AppError> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(0);
+    }
+    raw.parse()
+        .map_err(|_| AppError::Invalid("Menu order must be a number.".into()))
+}
+
+pub fn permalink(style: &str, post: &Post) -> String {
+    permalink_for(
+        style,
+        &post.post_type,
+        &post.slug,
+        post.published_at.as_deref(),
+    )
+}
+
+pub fn permalink_for(
+    style: &str,
+    post_type: &str,
+    slug: &str,
+    published_at: Option<&str>,
+) -> String {
+    if post_type != "post" {
+        return format!("/{slug}");
+    }
+    match style {
+        "post" => format!("/post/{slug}"),
+        "date" => date_permalink(published_at, slug).unwrap_or_else(|| format!("/{slug}")),
+        _ => format!("/{slug}"),
+    }
+}
+
+fn date_permalink(published_at: Option<&str>, slug: &str) -> Option<String> {
+    let published_at = published_at?;
+    let when =
+        time::OffsetDateTime::parse(published_at, &time::format_description::well_known::Rfc3339)
+            .ok()?;
+    Some(format!(
+        "/{:04}/{:02}/{:02}/{slug}",
+        when.year(),
+        u8::from(when.month()),
+        when.day()
+    ))
+}
+
+async fn next_password_hash(
+    pool: &Pool,
+    existing_id: Option<i64>,
+    password: Option<String>,
+) -> Result<Option<String>, AppError> {
+    match password {
+        None => {
+            if let Some(id) = existing_id {
+                Ok(find_by_id(pool, id)
+                    .await?
+                    .and_then(|post| post.password_hash))
+            } else {
+                Ok(None)
+            }
+        }
+        Some(password) if password.trim().is_empty() => Ok(None),
+        Some(password) => {
+            if password.chars().count() > 200 {
+                return Err(AppError::Invalid(
+                    "Post password must be 200 characters or fewer.".into(),
+                ));
+            }
+            Ok(Some(crate::auth::hash_password(password.trim())?))
+        }
     }
 }
 

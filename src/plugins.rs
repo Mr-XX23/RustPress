@@ -12,6 +12,8 @@ use crate::settings;
 
 pub const MAX_PLUGIN_BYTES: usize = 2 * 1024 * 1024;
 const PLUGIN_FUEL: u64 = 50_000;
+const MAX_EDITOR_HTML: usize = 64 * 1024;
+pub const EDITOR_BODY_TOKEN: &str = "RUSTPRESS_EDITOR_BODY";
 
 #[derive(Clone, Debug)]
 pub struct Plugin {
@@ -113,6 +115,36 @@ pub async fn set_enabled(pool: &Pool, id: &str, enabled: bool) -> Result<(), App
     Ok(())
 }
 
+pub async fn active_editor(
+    pool: &Pool,
+    data_dir: &Path,
+    body_markdown: &str,
+) -> Result<Option<String>, AppError> {
+    for plugin in list_enabled(pool).await? {
+        let path = data_dir.join(&plugin.wasm_path);
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                tracing::error!(plugin = %plugin.id, error = %err, "plugin wasm missing");
+                continue;
+            }
+        };
+        let body = body_markdown.to_string();
+        let result = tokio::task::spawn_blocking(move || editor_html(&bytes, &body)).await;
+        match result {
+            Ok(Ok(Some(html))) => return Ok(Some(html)),
+            Ok(Ok(None)) => {}
+            Ok(Err(err)) => {
+                tracing::error!(plugin = %plugin.id, error = %err, "plugin editor failed");
+            }
+            Err(err) => {
+                tracing::error!(plugin = %plugin.id, error = %err, "plugin editor task failed");
+            }
+        }
+    }
+    Ok(None)
+}
+
 pub async fn run_event(pool: &Pool, data_dir: &Path, event: Event) -> Result<(), AppError> {
     if event != Event::Publish {
         return Ok(());
@@ -167,6 +199,52 @@ fn validate_wasm(bytes: &[u8]) -> Result<(), AppError> {
     }
     Module::validate(engine(), bytes)
         .map_err(|err| AppError::Invalid(format!("Invalid WASM module: {err}")))
+}
+
+fn editor_html(bytes: &[u8], body_markdown: &str) -> Result<Option<String>, AppError> {
+    let module = Module::new(engine(), bytes)
+        .map_err(|err| AppError::Invalid(format!("WASM load failed: {err}")))?;
+    let mut store = Store::new(engine(), ());
+    store
+        .set_fuel(PLUGIN_FUEL)
+        .map_err(|err| AppError::Invalid(format!("Fuel: {err}")))?;
+    let instance = wasmtime::Instance::new(&mut store, &module, &[])
+        .map_err(|err| AppError::Invalid(format!("WASM instantiate failed: {err}")))?;
+    let Ok(func) = instance.get_typed_func::<(), (i32, i32)>(&mut store, "editor_html") else {
+        return Ok(None);
+    };
+    let (ptr, len) = func
+        .call(&mut store, ())
+        .map_err(|err| AppError::Invalid(format!("WASM trap: {err}")))?;
+    let memory = instance
+        .get_memory(&mut store, "memory")
+        .ok_or_else(|| AppError::Invalid("Editor plugin must export memory.".into()))?;
+    let start =
+        usize::try_from(ptr).map_err(|_| AppError::Invalid("Bad editor pointer.".into()))?;
+    let len = usize::try_from(len).map_err(|_| AppError::Invalid("Bad editor length.".into()))?;
+    if len == 0 || len > MAX_EDITOR_HTML {
+        return Err(AppError::Invalid("Editor HTML is too large.".into()));
+    }
+    let end = start
+        .checked_add(len)
+        .ok_or_else(|| AppError::Invalid("Bad editor length.".into()))?;
+    let data = memory.data(&store);
+    let slice = data
+        .get(start..end)
+        .ok_or_else(|| AppError::Invalid("Editor HTML is outside plugin memory.".into()))?;
+    let html = std::str::from_utf8(slice)
+        .map_err(|_| AppError::Invalid("Editor HTML must be UTF-8.".into()))?;
+    let cleaned = crate::render::clean_editor_html(html);
+    Ok(Some(
+        cleaned.replace(EDITOR_BODY_TOKEN, &escape_html(body_markdown)),
+    ))
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn invoke(bytes: &[u8], export: &str) -> Result<(), AppError> {

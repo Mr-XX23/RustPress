@@ -129,3 +129,15 @@ Live summary: [progress.md](progress.md).
 - [x] Phase 35 upgrade on existing data passed
 - [x] Phase 36 health, logs, and rate limits in place
 - [x] Phase 37 R5 success list passes and product is marked shipped
+
+## V2 — WordPress parity
+
+- [x] Phase 38 V2 plan accepted
+- [x] Phase 39 featured image and page tree work
+- [x] Phase 40 sticky, password posts, comment toggle, and permalink styles work
+- [x] Phase 41 post and page lists filter and bulk-trash
+- [x] Phase 42 theme templates render home, single, page, archive, and 404
+- [x] Phase 43 `/wp-json/wp/v2` reads published content and accepts an application-password write
+- [x] Phase 44 `/sitemap.xml` and `/oembed` work
+- [x] Phase 45 a plugin can replace the editor; Markdown remains the default
+- [x] Phase 46 V2 success list passes and `2.0.0` is ready to release

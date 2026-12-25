@@ -165,13 +165,13 @@ Jobs are rows in `jobs`, claimed with a status update so two ticks do not double
 
 ## REST (R2/R3)
 
-JSON under `/api/v1`. Read is public for published content. Write needs auth. Same domain functions as HTML handlers.
+JSON under `/api/v1`. Read is public for published content. Write needs auth. Same domain functions as HTML handlers. `/wp-json/wp/v2` reads published posts, pages, media, categories, and tags. Post create uses an application password. `/api/v1` stays. `/sitemap.xml` and `/oembed` are public reads of published URLs.
 
 ## Hooks (R3)
 
 Named events: `on_publish`, `on_comment`, `on_login`, `on_upload`.
 
-Core registers Rust callbacks. R4 plugins register through the WASM host. A hook must not be able to skip capability checks.
+Core registers Rust callbacks. R4 plugins register through the WASM host. A hook must not be able to skip capability checks. An enabled plugin may export `editor_html` to replace the Markdown editor. The saved body stays Markdown.
 
 ## Plugins (R4)
 

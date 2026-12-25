@@ -125,7 +125,7 @@ async fn pending_comment_stays_hidden_until_approved_and_author_cannot_edit_othe
     )
     .await;
     let admin_post_id = posts
-        .split("Admin Post")
+        .split(">Admin Post</th>")
         .nth(1)
         .unwrap()
         .split("/admin/posts/")

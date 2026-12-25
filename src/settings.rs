@@ -63,6 +63,19 @@ pub async fn footer_widget(pool: &Pool) -> Result<String, AppError> {
     raw(pool, "footer_widget").await
 }
 
+pub async fn permalink_style(pool: &Pool) -> Result<String, AppError> {
+    let value = raw(pool, "permalink_style").await?;
+    if valid_permalink(&value) {
+        Ok(value)
+    } else {
+        Ok("slug".into())
+    }
+}
+
+pub fn valid_permalink(style: &str) -> bool {
+    matches!(style, "slug" | "post" | "date")
+}
+
 pub async fn chrome(pool: &Pool) -> Result<crate::i18n::Chrome, AppError> {
     Ok(crate::i18n::chrome(
         &locale(pool).await?,
@@ -76,11 +89,15 @@ pub async fn save(
     tagline: &str,
     locale: &str,
     footer_widget: &str,
+    permalink_style: &str,
     smtp: &SmtpForm,
 ) -> Result<(), AppError> {
     validate(title, tagline)?;
     if !crate::i18n::valid_locale(locale) {
         return Err(AppError::Invalid("Choose English or Spanish.".into()));
+    }
+    if !valid_permalink(permalink_style) {
+        return Err(AppError::Invalid("Choose a permalink style.".into()));
     }
     if footer_widget.chars().count() > 500 {
         return Err(AppError::Invalid(
@@ -92,6 +109,7 @@ pub async fn save(
     put(pool, "site_tagline", tagline.trim()).await?;
     put(pool, "locale", locale).await?;
     put(pool, "footer_widget", footer_widget.trim()).await?;
+    put(pool, "permalink_style", permalink_style).await?;
     put(pool, "smtp_host", &smtp.host).await?;
     put(pool, "smtp_port", &smtp.port).await?;
     put(pool, "smtp_username", &smtp.username).await?;
