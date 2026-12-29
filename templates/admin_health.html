@@ -1,0 +1,70 @@
+{% extends "admin_base.html" %}
+{% block title %}Site Health{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Site Health</h1>
+      <p class="muted">Runtime diagnostics, database and storage sizes, and SMTP mail check.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="health-table-caption">
+    <table>
+      <caption class="visually-hidden" id="health-table-caption">Site health summary</caption>
+      <thead>
+        <tr>
+          <th scope="col">Check</th>
+          <th scope="col">Value</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row" data-label="Check">RustPress version</th>
+          <td data-label="Value"><code>{{ version }}</code></td>
+          <td data-label="Status"><span class="badge published">OK</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Check">Database</th>
+          <td data-label="Value">{{ db_engine }} · schema phase {{ schema_phase }} · {{ db_size }}</td>
+          <td data-label="Status"><span class="badge published">Connected</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Check">Uploads storage</th>
+          <td data-label="Value">{{ upload_files }} files · {{ upload_size }}</td>
+          <td data-label="Status"><span class="badge published">OK</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Check">Content &amp; users</th>
+          <td data-label="Value">{{ post_count }} posts · {{ page_count }} pages · {{ user_count }} users · {{ pending_comments }} pending comments</td>
+          <td data-label="Status"><span class="badge">{{ pending_jobs }} queued jobs</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Check">Theme &amp; plugins</th>
+          <td data-label="Value">Theme <code>{{ active_theme }}</code> · {{ enabled_plugins }} enabled plugins</td>
+          <td data-label="Status"><span class="badge published">Active</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Check">SMTP mail</th>
+          <td data-label="Value">{% if smtp_enabled %}{{ smtp_summary }}{% else %}Not configured{% endif %}</td>
+          <td data-label="Status">{% if smtp_enabled %}<span class="badge published">Configured</span>{% else %}<span class="badge draft">Off</span>{% endif %}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <form class="panel" method="post" action="/admin/health/test-mail">
+    <h2>Send test email</h2>
+    <p class="muted">Verify your SMTP settings by sending a test message.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="test_to">Recipient email <span aria-hidden="true">*</span></label>
+      <input id="test_to" name="to" type="email" value="{{ default_email }}" required maxlength="254">
+    </div>
+    <p><button type="submit">Send test email</button></p>
+  </form>
+{% endblock %}

@@ -188,7 +188,16 @@ pub async fn create(
     )
     .await
     {
-        Ok(_) => Ok(see_other("/admin/users")),
+        Ok(_) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "user.create",
+                &format!("Created user {} ({})", form.login.trim(), form.role.trim()),
+            )
+            .await;
+            Ok(see_other("/admin/users"))
+        }
         Err(AppError::Invalid(msg)) => render_edit(
             session.user.login,
             session.csrf_token,
@@ -247,7 +256,16 @@ pub async fn update(
         return Ok(forbidden());
     }
     match users::update_account(&state.pool, id, &form.email, &form.role, &form.password).await {
-        Ok(_) => Ok(see_other("/admin/users")),
+        Ok(_) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "user.update",
+                &format!("Updated user #{id} ({})", form.role.trim()),
+            )
+            .await;
+            Ok(see_other("/admin/users"))
+        }
         Err(AppError::Invalid(msg)) => render_edit(
             session.user.login,
             session.csrf_token,
@@ -285,7 +303,16 @@ pub async fn delete(
         .ok()
         .filter(|target| *target > 0);
     match users::delete_account_reassign(&state.pool, id, session.user.id, reassign_to).await {
-        Ok(_) => Ok(see_other("/admin/users")),
+        Ok(_) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "user.delete",
+                &format!("Deleted user #{id}"),
+            )
+            .await;
+            Ok(see_other("/admin/users"))
+        }
         Err(AppError::Invalid(msg)) => {
             render_users(&state, session.user.login, session.csrf_token, msg).await
         }

@@ -1,0 +1,45 @@
+{% extends "admin_base.html" %}
+{% block title %}Activity Log{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Activity Log</h1>
+      <p class="muted">Recent admin actions: logins, content updates, settings, themes, plugins, and user changes (last 200 events).</p>
+    </div>
+    <form class="list-search" method="get" action="/admin/activity">
+      <label class="visually-hidden" for="activity-q">Filter activity</label>
+      <input id="activity-q" type="search" name="q" value="{{ q }}" placeholder="Filter actor or action…">
+      <button class="secondary" type="submit">Filter</button>
+    </form>
+  </div>
+  {% if entries.is_empty() %}
+  <div class="empty-state">
+    <h2>No activity recorded</h2>
+    <p class="muted">Admin actions will appear here as changes are made.</p>
+  </div>
+  {% else %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="activity-table-caption">
+    <table>
+      <caption class="visually-hidden" id="activity-table-caption">Activity log</caption>
+      <thead>
+        <tr>
+          <th scope="col">Time (UTC)</th>
+          <th scope="col">Actor</th>
+          <th scope="col">Action</th>
+          <th scope="col">Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in entries %}
+        <tr>
+          <td data-label="Time"><code>{{ item.at }}</code></td>
+          <th scope="row" data-label="Actor">{{ item.actor }}</th>
+          <td data-label="Action"><span class="badge action-tag">{{ item.action }}</span></td>
+          <td data-label="Details">{{ item.details }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+{% endblock %}

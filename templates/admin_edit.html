@@ -10,7 +10,16 @@
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <form method="post" action="{{ action }}">
+  {% if editing && !autosave_at.is_empty() %}
+  <div class="notice autosave-banner" role="status" data-autosave-banner>
+    <span>An autosaved draft from <code>{{ autosave_at }}</code> is available.</span>
+    <button type="button" class="secondary" data-restore-autosave>Restore autosave</button>
+    <textarea hidden id="autosave-title">{{ autosave_title }}</textarea>
+    <textarea hidden id="autosave-body">{{ autosave_body }}</textarea>
+    <textarea hidden id="autosave-excerpt">{{ autosave_excerpt }}</textarea>
+  </div>
+  {% endif %}
+  <form method="post" action="{{ action }}"{% if editing %} data-autosave-url="/admin/{{ nav }}/{{ post_id }}/autosave"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="editor-layout">
       <section class="panel">
@@ -115,6 +124,9 @@
         </div>
         {% endif %}
         <p><button type="submit">Save</button></p>
+        {% if editing %}
+        <p class="hint" data-autosave-status role="status" aria-live="polite"></p>
+        {% endif %}
         {% if editing && !preview_href.is_empty() %}
         <p><a href="{{ preview_href }}">Preview</a></p>
         {% endif %}

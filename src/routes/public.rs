@@ -183,21 +183,23 @@ pub async fn index(
         .await;
     }
     let page = query.page.unwrap_or(1).max(1);
-    render_posts_index(&state, page, None, "/").await
+    render_posts_index(&state, &headers, page, None, "/").await
 }
 
 pub async fn index_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(page): Path<i64>,
 ) -> Result<Response, AppError> {
     if page < 1 {
         return not_found(&state).await;
     }
-    render_posts_index(&state, page, None, "/").await
+    render_posts_index(&state, &headers, page, None, "/").await
 }
 
 async fn render_posts_index(
     state: &AppState,
+    headers: &axum::http::HeaderMap,
     page: i64,
     heading_override: Option<&str>,
     base_path: &str,
@@ -249,7 +251,7 @@ async fn render_posts_index(
         },
     )
     .await?;
-    Ok(Html(html).into_response())
+    Ok(cached_html(headers, html))
 }
 
 fn page_links(base_path: &str, page: i64, total_pages: i64) -> (String, String) {
@@ -281,20 +283,35 @@ pub async fn by_slug(
 ) -> Result<Response, AppError> {
     let Some(post) = content::find_published(&state.pool, &slug).await? else {
         if is_year(&slug) {
-            return date_archive(&state, &slug, None, query.page.unwrap_or(1).max(1)).await;
+            return date_archive(
+                &state,
+                &headers,
+                &slug,
+                None,
+                query.page.unwrap_or(1).max(1),
+            )
+            .await;
         }
         return not_found(&state).await;
     };
     let reading = settings::reading(&state.pool).await?;
     if reading.posts_page_id == Some(post.id) && post.post_type == "page" {
         let page = query.page.unwrap_or(1).max(1);
-        return render_posts_index(&state, page, Some(&post.title), &format!("/{slug}")).await;
+        return render_posts_index(
+            &state,
+            &headers,
+            page,
+            Some(&post.title),
+            &format!("/{slug}"),
+        )
+        .await;
     }
     show_found(&state, &headers, post, query, format!("/{slug}")).await
 }
 
 pub async fn by_slug_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((slug, page)): Path<(String, i64)>,
 ) -> Result<Response, AppError> {
     if page < 1 {
@@ -302,54 +319,72 @@ pub async fn by_slug_page(
     }
     let Some(post) = content::find_published(&state.pool, &slug).await? else {
         if is_year(&slug) {
-            return date_archive(&state, &slug, None, page).await;
+            return date_archive(&state, &headers, &slug, None, page).await;
         }
         return not_found(&state).await;
     };
     let reading = settings::reading(&state.pool).await?;
     if reading.posts_page_id == Some(post.id) && post.post_type == "page" {
-        return render_posts_index(&state, page, Some(&post.title), &format!("/{slug}")).await;
+        return render_posts_index(
+            &state,
+            &headers,
+            page,
+            Some(&post.title),
+            &format!("/{slug}"),
+        )
+        .await;
     }
     not_found(&state).await
 }
 
 pub async fn date_year_month(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((year, month)): Path<(String, String)>,
     Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
     if !is_year(&year) || !is_month(&month) {
         return not_found(&state).await;
     }
-    date_archive(&state, &year, Some(&month), query.page.unwrap_or(1).max(1)).await
+    date_archive(
+        &state,
+        &headers,
+        &year,
+        Some(&month),
+        query.page.unwrap_or(1).max(1),
+    )
+    .await
 }
 
 pub async fn date_year_month_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((year, month, page)): Path<(String, String, i64)>,
 ) -> Result<Response, AppError> {
     if !is_year(&year) || !is_month(&month) || page < 1 {
         return not_found(&state).await;
     }
-    date_archive(&state, &year, Some(&month), page).await
+    date_archive(&state, &headers, &year, Some(&month), page).await
 }
 
 pub async fn author(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(login): Path<String>,
     Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    author_archive(&state, &login, query.page.unwrap_or(1).max(1)).await
+    author_archive(&state, &headers, &login, query.page.unwrap_or(1).max(1)).await
 }
 
 pub async fn author_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((login, page)): Path<(String, i64)>,
 ) -> Result<Response, AppError> {
     if page < 1 {
         return not_found(&state).await;
     }
-    author_archive(&state, &login, page).await
+    author_archive(&state, &headers, &login, page).await
 }
 
 pub async fn by_post_slug(
@@ -765,6 +800,7 @@ async fn render_single(
             crate::render::clean_html(&filtered)
         }
     };
+    let has_comment_feedback = !view.notice.is_empty() || !view.error.is_empty();
     let html = render_public_for(
         state,
         names,
@@ -806,11 +842,15 @@ async fn render_single(
     } else {
         html
     };
-    let mut response = Html(html).into_response();
-    if preview {
-        response
-            .headers_mut()
+    let mut response = if preview || post.password_protected() || has_comment_feedback {
+        let mut resp = Html(html).into_response();
+        resp.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        resp
+    } else {
+        cached_html(headers, html)
+    };
+    if preview {
         response.headers_mut().insert(
             header::HeaderName::from_static("x-robots-tag"),
             HeaderValue::from_static("noindex, nofollow"),
@@ -828,42 +868,61 @@ async fn render_single(
 
 pub async fn category(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(slug): Path<String>,
     Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    archive(state, "category", &slug, query.page.unwrap_or(1).max(1)).await
+    archive(
+        state,
+        &headers,
+        "category",
+        &slug,
+        query.page.unwrap_or(1).max(1),
+    )
+    .await
 }
 
 pub async fn category_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((slug, page)): Path<(String, i64)>,
 ) -> Result<Response, AppError> {
     if page < 1 {
         return not_found(&state).await;
     }
-    archive(state, "category", &slug, page).await
+    archive(state, &headers, "category", &slug, page).await
 }
 
 pub async fn tag(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(slug): Path<String>,
     Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    archive(state, "tag", &slug, query.page.unwrap_or(1).max(1)).await
+    archive(
+        state,
+        &headers,
+        "tag",
+        &slug,
+        query.page.unwrap_or(1).max(1),
+    )
+    .await
 }
 
 pub async fn tag_page(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path((slug, page)): Path<(String, i64)>,
 ) -> Result<Response, AppError> {
     if page < 1 {
         return not_found(&state).await;
     }
-    archive(state, "tag", &slug, page).await
+    archive(state, &headers, "tag", &slug, page).await
 }
 
 pub async fn uploads(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(path): Path<String>,
 ) -> Result<Response, AppError> {
     let Some(item) = media::open_upload(&state.pool, &state.data_dir, &path).await? else {
@@ -875,7 +934,12 @@ pub async fn uploads(
     };
     let mime = HeaderValue::from_str(&item.mime)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
-    Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response())
+    Ok(cached_bytes(
+        &headers,
+        mime,
+        "public, max-age=31536000, immutable",
+        bytes,
+    ))
 }
 
 pub async fn feed(State(state): State<AppState>) -> Result<Response, AppError> {
@@ -970,6 +1034,7 @@ pub fn error_page() -> Result<Html<String>, AppError> {
 
 async fn archive(
     state: AppState,
+    headers: &axum::http::HeaderMap,
     taxonomy: &str,
     slug: &str,
     page: i64,
@@ -1023,10 +1088,15 @@ async fn archive(
         },
     )
     .await?;
-    Ok(Html(html).into_response())
+    Ok(cached_html(headers, html))
 }
 
-async fn author_archive(state: &AppState, login: &str, page: i64) -> Result<Response, AppError> {
+async fn author_archive(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    login: &str,
+    page: i64,
+) -> Result<Response, AppError> {
     let Some(account) = crate::users::find_account_by_login(&state.pool, login).await? else {
         return not_found(state).await;
     };
@@ -1076,11 +1146,12 @@ async fn author_archive(state: &AppState, login: &str, page: i64) -> Result<Resp
         },
     )
     .await?;
-    Ok(Html(html).into_response())
+    Ok(cached_html(headers, html))
 }
 
 async fn date_archive(
     state: &AppState,
+    headers: &axum::http::HeaderMap,
     year: &str,
     month: Option<&str>,
     page: i64,
@@ -1139,7 +1210,7 @@ async fn date_archive(
         },
     )
     .await?;
-    Ok(Html(html).into_response())
+    Ok(cached_html(headers, html))
 }
 
 fn is_year(value: &str) -> bool {
@@ -1154,6 +1225,75 @@ fn is_month(value: &str) -> bool {
 
 fn absolute(public_url: &str, path: &str) -> String {
     format!("{}{path}", public_url.trim_end_matches('/'))
+}
+
+fn etag_for(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(18);
+    hex.push('"');
+    for b in &hash[..8] {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex.push('"');
+    hex
+}
+
+fn etag_matches(headers: &axum::http::HeaderMap, etag: &str) -> bool {
+    headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|raw| {
+            raw.split(',')
+                .any(|part| part.trim() == etag || part.trim() == "*")
+        })
+}
+
+fn cached_html(headers: &axum::http::HeaderMap, html: String) -> Response {
+    let etag = etag_for(html.as_bytes());
+    let cc = HeaderValue::from_static("public, max-age=0, must-revalidate");
+    let etag_val =
+        HeaderValue::from_str(&etag).unwrap_or_else(|_| HeaderValue::from_static("\"0\""));
+    if etag_matches(headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [(header::ETAG, etag_val), (header::CACHE_CONTROL, cc)],
+        )
+            .into_response();
+    }
+    let mut response = Html(html).into_response();
+    response.headers_mut().insert(header::ETAG, etag_val);
+    response.headers_mut().insert(header::CACHE_CONTROL, cc);
+    response
+}
+
+fn cached_bytes(
+    headers: &axum::http::HeaderMap,
+    mime: HeaderValue,
+    cache_control: &'static str,
+    bytes: Vec<u8>,
+) -> Response {
+    let etag = etag_for(&bytes);
+    let cc = HeaderValue::from_static(cache_control);
+    let etag_val =
+        HeaderValue::from_str(&etag).unwrap_or_else(|_| HeaderValue::from_static("\"0\""));
+    if etag_matches(headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [(header::ETAG, etag_val), (header::CACHE_CONTROL, cc)],
+        )
+            .into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::ETAG, etag_val),
+            (header::CACHE_CONTROL, cc),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 pub async fn missing(State(state): State<AppState>) -> Result<Response, AppError> {

@@ -332,5 +332,107 @@ async fn postgres_runs_setup_and_publishes_a_post() {
         .unwrap();
     assert_eq!(customizer.status(), StatusCode::OK);
 
+    // Batch 4 checks on live Postgres (ETag/304, /admin/health, Quick Edit, Autosave, /admin/activity)
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/postgres-post")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let etag = first
+        .headers()
+        .get(header::ETAG)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    let cached = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/postgres-post")
+                .header(header::IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+
+    let health = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/health")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(health.status(), StatusCode::OK);
+    let health_html = body_string(health).await;
+    assert!(health_html.contains("PostgreSQL"));
+    assert!(health_html.contains("schema phase 42"));
+
+    let post_id: i64 = sqlx::query_scalar("SELECT id FROM posts WHERE slug = 'postgres-post'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let qe = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/posts/{post_id}/quick-edit"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&title=Postgres+Quick&slug=postgres-post&status=published"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(qe.status(), StatusCode::SEE_OTHER);
+
+    let auto = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/posts/{post_id}/autosave"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&title=Draft+Title&body_markdown=WIP&excerpt="
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(auto.status(), StatusCode::OK);
+
+    let activity = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/activity")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(activity.status(), StatusCode::OK);
+    let act_html = body_string(activity).await;
+    assert!(act_html.contains("post.quick_edit"));
+    assert!(act_html.contains("theme.customize"));
+
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod app_passwords;
 pub mod assets;
 pub mod auth;
@@ -276,6 +277,14 @@ pub fn router(state: AppState) -> Router {
             "/admin/posts/{id}",
             get(routes::posts::edit_post).post(routes::posts::update_post),
         )
+        .route(
+            "/admin/posts/{id}/quick-edit",
+            post(routes::posts::quick_edit_post),
+        )
+        .route(
+            "/admin/posts/{id}/autosave",
+            post(routes::posts::autosave_post),
+        )
         .route("/admin/posts/{id}/trash", post(routes::posts::trash_post))
         .route(
             "/admin/posts/{id}/untrash",
@@ -317,6 +326,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/admin/pages/{id}",
             get(routes::posts::edit_page).post(routes::posts::update_page),
+        )
+        .route(
+            "/admin/pages/{id}/quick-edit",
+            post(routes::posts::quick_edit_page),
+        )
+        .route(
+            "/admin/pages/{id}/autosave",
+            post(routes::posts::autosave_page),
         )
         .route("/admin/pages/{id}/trash", post(routes::posts::trash_page))
         .route(
@@ -403,6 +420,9 @@ pub fn router(state: AppState) -> Router {
             "/admin/update",
             get(routes::operate::update_page).post(routes::operate::download_update),
         )
+        .route("/admin/health", get(routes::operate::admin_health))
+        .route("/admin/health/test-mail", post(routes::operate::test_mail))
+        .route("/admin/activity", get(routes::operate::activity_log))
         .route(
             "/admin/plugins",
             get(routes::plugins::index).post(routes::plugins::install),

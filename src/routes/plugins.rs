@@ -115,7 +115,16 @@ pub async fn install(
     )
     .await
     {
-        Ok(()) => render(&state, &session, "", "").await,
+        Ok(()) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "plugin.install",
+                &format!("Installed plugin {plugin_id} ({version})"),
+            )
+            .await;
+            render(&state, &session, "", "").await
+        }
         Err(AppError::Invalid(msg)) => render(&state, &session, "", &msg).await,
         Err(err) => Err(err),
     }
@@ -152,7 +161,16 @@ pub async fn delete_plugin(
         return Ok(forbidden());
     }
     match plugins::uninstall(&state.pool, &state.data_dir, &id).await {
-        Ok(()) => render(&state, &session, "", "").await,
+        Ok(()) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "plugin.uninstall",
+                &format!("Uninstalled plugin {id}"),
+            )
+            .await;
+            render(&state, &session, "", "").await
+        }
         Err(AppError::Invalid(msg)) => render(&state, &session, "", &msg).await,
         Err(err) => Err(err),
     }
@@ -175,6 +193,14 @@ async fn toggle(
         return Ok(forbidden());
     }
     plugins::set_enabled(&state.pool, id, enabled).await?;
+    let state_word = if enabled { "Enabled" } else { "Disabled" };
+    crate::activity::record(
+        &state.pool,
+        &session.user.login,
+        "plugin.toggle",
+        &format!("{state_word} plugin {id}"),
+    )
+    .await;
     render(state, &session, "", "").await
 }
 

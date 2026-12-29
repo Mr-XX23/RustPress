@@ -198,6 +198,11 @@ async fn finish_login(state: &AppState, user_id: i64) -> Result<Response, AppErr
         &payload,
     )
     .await;
+    let actor = users::find_account(&state.pool, user_id)
+        .await?
+        .map(|a| a.login)
+        .unwrap_or_else(|| format!("user#{user_id}"));
+    crate::activity::record(&state.pool, &actor, "login", "Signed in").await;
     let session = users::create_session(&state.pool, user_id).await?;
     let mut response = see_other("/admin");
     response.headers_mut().insert(

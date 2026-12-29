@@ -80,7 +80,16 @@ pub async fn post_themes(
         return Ok(forbidden());
     }
     match themes::set_active(&state.pool, &state.themes_dir, form.theme.trim()).await {
-        Ok(()) => render(&state, session.user.login, session.csrf_token, "", true).await,
+        Ok(()) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "theme.save",
+                &format!("Activated theme {}", form.theme.trim()),
+            )
+            .await;
+            render(&state, session.user.login, session.csrf_token, "", true).await
+        }
         Err(AppError::Invalid(msg)) => {
             render(&state, session.user.login, session.csrf_token, &msg, false).await
         }
@@ -119,7 +128,16 @@ pub async fn post_customizer(
         }
     };
     match themes::save_customizer(&state.pool, &input).await {
-        Ok(()) => render(&state, session.user.login, session.csrf_token, "", true).await,
+        Ok(()) => {
+            let detail = if form.reset == "1" {
+                "Reset theme customizer"
+            } else {
+                "Updated theme customizer"
+            };
+            crate::activity::record(&state.pool, &session.user.login, "theme.customize", detail)
+                .await;
+            render(&state, session.user.login, session.csrf_token, "", true).await
+        }
         Err(AppError::Invalid(msg)) => {
             render(&state, session.user.login, session.csrf_token, &msg, false).await
         }

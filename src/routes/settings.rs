@@ -206,6 +206,13 @@ pub async fn post_settings(
     };
     match save_result {
         Ok(_) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "settings.save",
+                &format!("Updated site settings ({})", form.site_title.trim()),
+            )
+            .await;
             render(
                 &state,
                 session.user.login,

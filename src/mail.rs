@@ -33,6 +33,17 @@ pub async fn send_verification(
     .await
 }
 
+pub async fn send_test(mail: &MailSettings, to: &str) -> Result<(), AppError> {
+    send_text(
+        mail,
+        to,
+        "RustPress SMTP test email",
+        "This is a test email from RustPress Site Health. Your SMTP configuration is working.\n"
+            .into(),
+    )
+    .await
+}
+
 async fn send_text(
     mail: &MailSettings,
     to: &str,

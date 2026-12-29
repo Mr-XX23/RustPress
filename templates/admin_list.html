@@ -100,6 +100,25 @@
                 <button class="danger" type="submit">Delete permanently<span class="visually-hidden"> {{ item.title }}</span></button>
               </form>
               {% else %}
+              <details class="quick-edit">
+                <summary>Quick edit<span class="visually-hidden"> {{ item.title }}</span></summary>
+                <form class="quick-edit-form" method="post" action="/admin/{{ item.post_type }}s/{{ item.id }}/quick-edit">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <label>Title <input name="title" value="{{ item.title }}" required></label>
+                  <label>Slug <input name="slug" value="{{ item.slug }}" autocapitalize="none" spellcheck="false"></label>
+                  <label>Status
+                    <select name="status">
+                      <option value="draft"{% if item.status == "draft" %} selected{% endif %}>Draft</option>
+                      <option value="pending"{% if item.status == "pending" %} selected{% endif %}>Pending</option>
+                      {% if can_publish %}
+                      <option value="published"{% if item.status == "published" %} selected{% endif %}>Published</option>
+                      <option value="private"{% if item.status == "private" %} selected{% endif %}>Private</option>
+                      {% endif %}
+                    </select>
+                  </label>
+                  <button type="submit">Update</button>
+                </form>
+              </details>
               <form method="post" action="/admin/{{ item.post_type }}s/{{ item.id }}/trash">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="danger" type="submit">Trash<span class="visually-hidden"> {{ item.title }}</span></button>

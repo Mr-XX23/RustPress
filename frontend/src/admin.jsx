@@ -155,6 +155,95 @@ document.querySelectorAll("[data-insert-markdown]").forEach((button) => {
   });
 });
 
+const autosaveForm = document.querySelector("form[data-autosave-url]");
+if (autosaveForm instanceof HTMLFormElement) {
+  const url = autosaveForm.getAttribute("data-autosave-url");
+  const statusEl = autosaveForm.querySelector("[data-autosave-status]");
+  const titleEl = document.getElementById("title");
+  const bodyEl = document.getElementById("body_markdown");
+  const excerptEl = document.getElementById("excerpt");
+  const csrfEl = autosaveForm.querySelector('input[name="csrf_token"]');
+  let dirty = false;
+  let timer = null;
+  let inflight = false;
+
+  const runAutosave = async () => {
+    if (!dirty || inflight || !url || !(csrfEl instanceof HTMLInputElement)) {
+      return;
+    }
+    inflight = true;
+    dirty = false;
+    if (statusEl) {
+      statusEl.textContent = "Autosaving…";
+    }
+    try {
+      const params = new URLSearchParams();
+      params.set("csrf_token", csrfEl.value);
+      params.set("title", titleEl instanceof HTMLInputElement ? titleEl.value : "");
+      params.set("body_markdown", bodyEl instanceof HTMLTextAreaElement ? bodyEl.value : "");
+      params.set("excerpt", excerptEl instanceof HTMLTextAreaElement ? excerptEl.value : "");
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const time = typeof data.saved_at === "string" ? data.saved_at.slice(11, 19) : "";
+        if (statusEl) {
+          statusEl.textContent = time ? `Autosaved at ${time} UTC` : "Autosaved";
+        }
+      } else if (statusEl) {
+        statusEl.textContent = "Autosave failed";
+      }
+    } catch {
+      if (statusEl) {
+        statusEl.textContent = "Autosave failed";
+      }
+    } finally {
+      inflight = false;
+    }
+  };
+
+  const markDirty = () => {
+    dirty = true;
+    if (timer) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(runAutosave, 3000);
+  };
+
+  [titleEl, bodyEl, excerptEl].forEach((el) => {
+    el?.addEventListener("input", markDirty);
+  });
+
+  setInterval(() => {
+    if (dirty) {
+      runAutosave();
+    }
+  }, 15000);
+
+  const restoreBtn = document.querySelector("[data-restore-autosave]");
+  restoreBtn?.addEventListener("click", () => {
+    const savedTitle = document.getElementById("autosave-title");
+    const savedBody = document.getElementById("autosave-body");
+    const savedExcerpt = document.getElementById("autosave-excerpt");
+    if (titleEl instanceof HTMLInputElement && savedTitle instanceof HTMLTextAreaElement) {
+      titleEl.value = savedTitle.value;
+    }
+    if (bodyEl instanceof HTMLTextAreaElement && savedBody instanceof HTMLTextAreaElement) {
+      bodyEl.value = savedBody.value;
+    }
+    if (excerptEl instanceof HTMLTextAreaElement && savedExcerpt instanceof HTMLTextAreaElement) {
+      excerptEl.value = savedExcerpt.value;
+    }
+    document.querySelector("[data-autosave-banner]")?.remove();
+    if (statusEl) {
+      statusEl.textContent = "Restored autosave. Click Save to apply.";
+    }
+  });
+}
+
 const dashboardRoot = document.getElementById("dashboard-root");
 const dashboardData = document.getElementById("dashboard-data");
 if (dashboardRoot && dashboardData) {

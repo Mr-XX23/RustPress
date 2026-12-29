@@ -1,8 +1,8 @@
 use askama::Template;
 use axum::extract::{Form, Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::content::{self, Post, Revision};
@@ -36,6 +36,7 @@ struct ListTemplate {
     q: String,
     filtered: bool,
     show_tree: bool,
+    can_publish: bool,
     items: Vec<ListRow>,
     page: usize,
     total_pages: usize,
@@ -64,6 +65,11 @@ struct EditTemplate {
     media: Vec<Media>,
     revisions: Vec<Revision>,
     editing: bool,
+    post_id: i64,
+    autosave_at: String,
+    autosave_title: String,
+    autosave_body: String,
+    autosave_excerpt: String,
     can_publish: bool,
     featured_media_id: i64,
     show_page_tree: bool,
@@ -114,6 +120,33 @@ pub struct PostForm {
 #[derive(Deserialize)]
 pub struct CsrfForm {
     csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub struct QuickEditForm {
+    csrf_token: String,
+    title: String,
+    slug: String,
+    status: String,
+}
+
+#[derive(Deserialize)]
+pub struct AutosaveForm {
+    csrf_token: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body_markdown: String,
+    #[serde(default)]
+    excerpt: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AutosaveDraft {
+    title: String,
+    body_markdown: String,
+    excerpt: String,
+    saved_at: String,
 }
 
 #[derive(Deserialize)]
@@ -220,6 +253,42 @@ pub async fn update_page(
     Form(form): Form<PostForm>,
 ) -> Result<Response, AppError> {
     update_kind(state, headers, id, form, "page", "pages", "/admin/pages").await
+}
+
+pub async fn quick_edit_post(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<QuickEditForm>,
+) -> Result<Response, AppError> {
+    quick_edit_kind(state, headers, id, form, "post", "/admin/posts").await
+}
+
+pub async fn quick_edit_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<QuickEditForm>,
+) -> Result<Response, AppError> {
+    quick_edit_kind(state, headers, id, form, "page", "/admin/pages").await
+}
+
+pub async fn autosave_post(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<AutosaveForm>,
+) -> Result<Response, AppError> {
+    autosave_kind(state, headers, id, form, "post").await
+}
+
+pub async fn autosave_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<AutosaveForm>,
+) -> Result<Response, AppError> {
+    autosave_kind(state, headers, id, form, "page").await
 }
 
 pub async fn trash_post(
@@ -401,6 +470,7 @@ async fn list_kind(
     } else {
         String::new()
     };
+    let can_publish = crate::users::can_publish(&session.user);
     html(ListTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
@@ -413,6 +483,7 @@ async fn list_kind(
         status,
         q,
         show_tree: post_type == "page",
+        can_publish,
         items,
         page,
         total_pages,
@@ -499,6 +570,11 @@ async fn new_kind(
             media: media::list(&state.pool).await?,
             revisions: Vec::new(),
             editing: false,
+            post_id: 0,
+            autosave_at: String::new(),
+            autosave_title: String::new(),
+            autosave_body: String::new(),
+            autosave_excerpt: String::new(),
             can_publish,
             featured_media_id: 0,
             show_page_tree: nav == "pages",
@@ -563,6 +639,11 @@ async fn create_kind(
                     media: media::list(&state.pool).await?,
                     revisions: Vec::new(),
                     editing: false,
+                    post_id: 0,
+                    autosave_at: String::new(),
+                    autosave_title: String::new(),
+                    autosave_body: String::new(),
+                    autosave_excerpt: String::new(),
                     can_publish,
                     featured_media_id: content::parse_optional_id(&form.featured_media_id)
                         .unwrap_or(0),
@@ -609,7 +690,16 @@ async fn create_kind(
     )
     .await
     {
-        Ok(_) => Ok(see_other(list_href)),
+        Ok(saved_id) => {
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "post.save",
+                &format!("Created {post_type} #{saved_id}: {}", form.title.trim()),
+            )
+            .await;
+            Ok(see_other(list_href))
+        }
         Err(AppError::Invalid(msg)) => {
             let can_publish = crate::users::can_publish(&session.user);
             edit_html(
@@ -633,6 +723,11 @@ async fn create_kind(
                     media: media::list(&state.pool).await?,
                     revisions: Vec::new(),
                     editing: false,
+                    post_id: 0,
+                    autosave_at: String::new(),
+                    autosave_title: String::new(),
+                    autosave_body: String::new(),
+                    autosave_excerpt: String::new(),
                     can_publish,
                     featured_media_id: content::parse_optional_id(&form.featured_media_id)
                         .unwrap_or(0),
@@ -692,6 +787,16 @@ async fn edit_kind(
     } else {
         String::new()
     };
+    let autosave = load_autosave(&state.pool, id).await;
+    let (autosave_at, autosave_title, autosave_body, autosave_excerpt) = match autosave {
+        Some(draft) => (
+            draft.saved_at,
+            draft.title,
+            draft.body_markdown,
+            draft.excerpt,
+        ),
+        None => (String::new(), String::new(), String::new(), String::new()),
+    };
     edit_html(
         &state,
         EditTemplate {
@@ -715,6 +820,11 @@ async fn edit_kind(
             media: media::list(&state.pool).await?,
             revisions: content::list_revisions(&state.pool, post.id).await?,
             editing: true,
+            post_id: id,
+            autosave_at,
+            autosave_title,
+            autosave_body,
+            autosave_excerpt,
             can_publish,
             featured_media_id: post.featured_media_id.unwrap_or(0),
             show_page_tree: nav == "pages",
@@ -787,6 +897,11 @@ async fn update_kind(
                     media: media::list(&state.pool).await?,
                     revisions: content::list_revisions(&state.pool, id).await?,
                     editing: true,
+                    post_id: id,
+                    autosave_at: String::new(),
+                    autosave_title: String::new(),
+                    autosave_body: String::new(),
+                    autosave_excerpt: String::new(),
                     can_publish,
                     featured_media_id: content::parse_optional_id(&form.featured_media_id)
                         .unwrap_or(0),
@@ -833,7 +948,17 @@ async fn update_kind(
     )
     .await
     {
-        Ok(_) => Ok(see_other(list_href)),
+        Ok(_) => {
+            clear_autosave(&state.pool, id).await;
+            crate::activity::record(
+                &state.pool,
+                &session.user.login,
+                "post.save",
+                &format!("Updated {post_type} #{id}: {}", form.title.trim()),
+            )
+            .await;
+            Ok(see_other(list_href))
+        }
         Err(AppError::Invalid(msg)) => {
             let can_publish = crate::users::can_publish(&session.user);
             edit_html(
@@ -857,6 +982,11 @@ async fn update_kind(
                     media: media::list(&state.pool).await?,
                     revisions: content::list_revisions(&state.pool, id).await?,
                     editing: true,
+                    post_id: id,
+                    autosave_at: String::new(),
+                    autosave_title: String::new(),
+                    autosave_body: String::new(),
+                    autosave_excerpt: String::new(),
                     can_publish,
                     featured_media_id: content::parse_optional_id(&form.featured_media_id)
                         .unwrap_or(0),
@@ -934,6 +1064,13 @@ async fn trash_kind(
         return Ok(forbidden());
     }
     content::move_to_trash(&state.pool, id).await?;
+    crate::activity::record(
+        &state.pool,
+        &session.user.login,
+        "post.trash",
+        &format!("Trashed {post_type} #{id}: {}", post.title),
+    )
+    .await;
     Ok(see_other(list_href))
 }
 
@@ -988,6 +1125,14 @@ async fn delete_kind(
         return Ok(forbidden());
     }
     content::delete_permanently(&state.pool, id).await?;
+    clear_autosave(&state.pool, id).await;
+    crate::activity::record(
+        &state.pool,
+        &session.user.login,
+        "post.delete",
+        &format!("Deleted {post_type} #{id}: {}", post.title),
+    )
+    .await;
     Ok(see_other(list_href))
 }
 
@@ -1106,6 +1251,148 @@ async fn edit_html(state: &AppState, mut template: EditTemplate) -> Result<Respo
         template.plugin_editor = html;
     }
     html(template)
+}
+
+async fn quick_edit_kind(
+    state: AppState,
+    headers: HeaderMap,
+    id: i64,
+    form: QuickEditForm,
+    post_type: &str,
+    list_href: &str,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    if !crate::users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
+        return Ok(forbidden());
+    }
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(see_other(list_href));
+    };
+    if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
+        return Ok(forbidden());
+    }
+    let can_publish = crate::users::can_publish(&session.user);
+    let status = match form.status.trim() {
+        "draft" => "draft",
+        "pending" => "pending",
+        "published" if can_publish => "published",
+        "private" if can_publish => "private",
+        _ => post.status.as_str(),
+    };
+    let categories = content::term_names(&state.pool, id, "category").await?;
+    let tags = content::term_names(&state.pool, id, "tag").await?;
+    let scheduled_at =
+        crate::jobs::schedule_input_value(&content::scheduled_at(&state.pool, id).await?);
+    let title = if form.title.trim().is_empty() {
+        post.title.as_str()
+    } else {
+        form.title.trim()
+    };
+    if content::save(
+        &state.pool,
+        &state.data_dir,
+        content::SaveInput {
+            existing_id: Some(id),
+            author_id: session.user.id,
+            post_type,
+            title,
+            slug_input: &form.slug,
+            body_markdown: &post.body_markdown,
+            excerpt_input: &post.excerpt,
+            status,
+            scheduled_at: &scheduled_at,
+            categories: &categories,
+            tags: &tags,
+            featured_media_id: post.featured_media_id,
+            parent_id: post.parent_id,
+            menu_order: post.menu_order,
+            sticky: post.sticky,
+            comments_open: post.comments_open,
+            password: None,
+        },
+    )
+    .await
+    .is_ok()
+    {
+        crate::activity::record(
+            &state.pool,
+            &session.user.login,
+            "post.quick_edit",
+            &format!("Quick-edited {post_type} #{id}: {title} ({status})"),
+        )
+        .await;
+    }
+    Ok(see_other(list_href))
+}
+
+async fn autosave_kind(
+    state: AppState,
+    headers: HeaderMap,
+    id: i64,
+    form: AutosaveForm,
+    post_type: &str,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    if !crate::users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
+        return Ok(forbidden());
+    }
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
+        return Ok(forbidden());
+    }
+    let saved_at = crate::auth::now_rfc3339()?;
+    let draft = AutosaveDraft {
+        title: form.title,
+        body_markdown: form.body_markdown,
+        excerpt: form.excerpt,
+        saved_at: saved_at.clone(),
+    };
+    let json = serde_json::to_string(&draft).map_err(|e| AppError::Template(e.to_string()))?;
+    crate::settings::put_raw(&state.pool, &autosave_key(id), &json).await?;
+    Ok((
+        StatusCode::OK,
+        axum::Json(serde_json::json!({ "saved_at": saved_at })),
+    )
+        .into_response())
+}
+
+fn autosave_key(id: i64) -> String {
+    format!("autosave:{id}")
+}
+
+async fn load_autosave(pool: &crate::db::Pool, id: i64) -> Option<AutosaveDraft> {
+    let raw = crate::settings::get_raw(pool, &autosave_key(id))
+        .await
+        .ok()?;
+    if raw.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<AutosaveDraft>(&raw).ok()
+}
+
+async fn clear_autosave(pool: &crate::db::Pool, id: i64) {
+    let _ = sqlx::query("DELETE FROM settings WHERE key = $1")
+        .bind(autosave_key(id))
+        .execute(pool)
+        .await;
 }
 
 fn html<T: Template>(template: T) -> Result<Response, AppError> {

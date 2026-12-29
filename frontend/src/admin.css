@@ -110,7 +110,7 @@
 
   /* Scrollbars */
   --scrollbar-track: transparent;
-  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb: #8392a5;
 
   /* Tailwind / shadcn semantic tokens synced to the same cool-slate theme */
   --background: #f3f6fb;
@@ -184,7 +184,7 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
   --status-danger-fg: #fb7185;
 
   --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(148, 163, 184, 0.28);
+  --scrollbar-thumb: #5b6c85;
 
   --background: #0b0f17;
   --foreground: #f1f5f9;
@@ -327,8 +327,36 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     border-inline-end: 1px solid var(--border-subtle);
     background: var(--sidebar);
+  }
+
+  @media (prefers-contrast: more) {
+    .admin-nav {
+      --scrollbar-thumb: var(--ink-primary);
+      --scrollbar-track: var(--sidebar);
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .admin-nav {
+      scrollbar-width: auto;
+    }
+
+    .admin-nav::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .admin-nav::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    .admin-nav::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+    }
   }
 
   .admin-nav-brand {
@@ -1320,6 +1348,100 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
     padding: 0.25rem 0.65rem;
     border-radius: 7px;
     font-size: 0.8rem;
+  }
+
+  .quick-edit {
+    display: inline-block;
+  }
+
+  .quick-edit > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-block-size: 1.9rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    background: var(--surface-elevated);
+    color: var(--ink-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-xs);
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .quick-edit > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .quick-edit > summary:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .quick-edit[open] > summary {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+
+  .quick-edit::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  .quick-edit:not([open])::details-content {
+    block-size: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .quick-edit::details-content {
+      transition: block-size 0.2s ease, content-visibility 0.2s ease allow-discrete;
+    }
+  }
+
+  .row-actions form.quick-edit-form {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: end;
+    gap: 0.5rem;
+    margin-block-start: 0.5rem;
+    padding: 0.7rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    inline-size: min(17rem, 70dvw);
+  }
+
+  .badge.action-tag {
+    text-transform: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+  }
+
+  .quick-edit-form label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+
+  .quick-edit-form input,
+  .quick-edit-form select {
+    inline-size: 100%;
+    min-block-size: 2rem;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .autosave-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
 
   /* ========================================================================

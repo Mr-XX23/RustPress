@@ -2,6 +2,29 @@
 
 All notable RustPress releases are listed here. Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 2.2.0 — 2026-12-30
+
+Production ops polish release — HTTP caching headers, Site Health diagnostics with SMTP test email, inline Quick Edit, live Editor Autosave, Activity Log, and sidebar scrollbar styling.
+
+### Caching & Performance
+
+- `ETag` and `Cache-Control: public, max-age=0, must-revalidate` with `304 Not Modified` on public pages, posts, and archives (`no-store` for previews, password-protected posts, and comment submission notices)
+- `ETag` and `Cache-Control: public, max-age=31536000, immutable` with `304 Not Modified` on `/uploads/*`; `Cache-Control: public, max-age=3600` on static CSS/JS bundles
+
+### Operations & Diagnostics
+
+- `/admin/health` Site Health screen reporting RustPress version, database engine, schema phase, database size, uploads file count & size, content/user/pending-comment/job counts, active theme, enabled plugins, and SMTP status
+- Working **Send test email** tool (`POST /admin/health/test-mail`) to verify SMTP configuration directly from Site Health
+- `/admin/activity` Activity Log recording logins, content saves/quick-edits/trash/deletes, settings, themes, plugins, users, and test emails (last 200 events) with `?q=` search filtering
+
+### Editorial UX & Admin Polish
+
+- Inline **Quick edit** on `/admin/posts` and `/admin/pages` to update title, slug, and status while preserving body, terms, and metadata
+- Live **Editor Autosave** (`POST /admin/{posts,pages}/{id}/autosave`) with debounced background saves and a one-click **Restore autosave** banner cleared on manual save
+- Thin, high-contrast-aware sidebar scrollbar styling across light and dark modes
+
+Download this version from [GitHub Releases](https://github.com/Mr-XX23/RustPress/releases/tag/v2.2.0).
+
 ## 2.1.0 — 2026-12-29
 
 Full WordPress-parity CMS release in Rust — modern admin UI, visual editor plugin, complete publishing workflows, SEO, nested menus, self-registration with email verification, full `/wp-json/wp/v2` CRUD, WASM action/filter hooks, and live Theme Customizer.
