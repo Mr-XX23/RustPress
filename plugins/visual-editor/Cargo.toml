@@ -1,0 +1,10 @@
+[package]
+name = "rustpress-visual-editor"
+version = "1.0.0"
+edition = "2024"
+description = "Official RustPress visual editor plugin"
+
+[dependencies]
+ammonia = "4.2.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"

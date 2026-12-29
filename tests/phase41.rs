@@ -113,7 +113,7 @@ fn selected_ids(html: &str) -> Vec<String> {
 async fn editor_filters_drafts_and_bulk_trashes_two_posts() {
     let dir = temp_data_dir();
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "42");
     let app = router(state);
 
     app.clone()

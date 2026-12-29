@@ -28,7 +28,7 @@
       <tbody>
         {% for item in items %}
         <tr>
-          <th scope="row">{{ item.author_name }}<br><span class="muted">{{ item.author_email }}</span></th>
+          <th scope="row" data-label="Author">{{ item.author_name }}<br><span class="muted">{{ item.author_email }}</span></th>
           <td data-label="Comment">{% if item.parent_id.is_some() %}<span class="muted">Reply. </span>{% endif %}{{ item.body }}</td>
           <td data-label="Post">{{ item.post_title }}</td>
           <td data-label="Status"><span class="badge {{ item.status }}">{{ item.status }}</span></td>
@@ -50,6 +50,14 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="danger" type="submit">Trash<span class="visually-hidden"> comment by {{ item.author_name }}</span></button>
               </form>
+              {% if item.status == "approved" %}
+              <form class="reply-inline" method="post" action="/admin/comments/{{ item.id }}/reply">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label class="visually-hidden" for="reply-{{ item.id }}">Reply to {{ item.author_name }}</label>
+                <input id="reply-{{ item.id }}" name="body" placeholder="Reply…" required maxlength="5000">
+                <button class="secondary" type="submit">Reply</button>
+              </form>
+              {% endif %}
             </div>
           </td>
         </tr>

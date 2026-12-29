@@ -1,0 +1,78 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">Create, rename, or remove {{ heading|lower }} used to organize posts.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <div class="terms-layout">
+    <form class="panel" method="post" action="{% if edit_id > 0 %}{{ base_href }}/{{ edit_id }}{% else %}{{ base_href }}{% endif %}">
+      <h2>{% if edit_id > 0 %}Edit {{ singular }}{% else %}Add new {{ singular }}{% endif %}</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="term-name">Name <span aria-hidden="true">*</span></label>
+        <input id="term-name" name="name" value="{{ form_name }}" required maxlength="80">
+      </div>
+      <div class="field">
+        <label for="term-slug">Slug</label>
+        <input id="term-slug" name="slug" value="{{ form_slug }}" maxlength="80" autocapitalize="none" spellcheck="false" aria-describedby="term-slug-hint">
+        <p class="hint" id="term-slug-hint">URL-friendly name. Leave blank to generate from the name.</p>
+      </div>
+      <div class="row-actions">
+        <button type="submit">{% if edit_id > 0 %}Save {{ singular }}{% else %}Add {{ singular }}{% endif %}</button>
+        {% if edit_id > 0 %}
+        <a class="button button-secondary" href="{{ base_href }}">Cancel</a>
+        {% endif %}
+      </div>
+    </form>
+    <div>
+      {% if items.is_empty() %}
+      <div class="empty-state">
+        <h2>No {{ heading|lower }} yet</h2>
+        <p class="muted">Add one on the left, or type names when editing a post.</p>
+      </div>
+      {% else %}
+      <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="terms-table-caption">
+        <table>
+          <caption class="visually-hidden" id="terms-table-caption">{{ heading }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Slug</th>
+              <th scope="col">Posts</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+            <tr>
+              <th scope="row" data-label="Name">{{ item.name }}</th>
+              <td data-label="Slug"><code>{{ item.slug }}</code></td>
+              <td data-label="Posts"><span class="badge">{{ item.count }}</span></td>
+              <td data-label="Actions">
+                <div class="row-actions">
+                  <a class="button button-secondary" href="{{ base_href }}?edit={{ item.id }}">Edit<span class="visually-hidden"> {{ item.name }}</span></a>
+                  <a class="button button-secondary" href="{{ public_prefix }}/{{ item.slug }}">View<span class="visually-hidden"> {{ item.name }}</span></a>
+                  <form method="post" action="{{ base_href }}/{{ item.id }}/delete">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="danger" type="submit">Delete<span class="visually-hidden"> {{ item.name }}</span></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

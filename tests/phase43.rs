@@ -254,6 +254,6 @@ async fn wp_json_reads_published_content_and_creates_a_draft() {
     let (_, public) = get_json(&app, "/wp-json/wp/v2/posts").await;
     assert!(!public.contains("WP Draft"));
 
-    assert_eq!(db::schema_phase(&pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&pool).await.unwrap(), "42");
     let _ = std::fs::remove_dir_all(dir);
 }

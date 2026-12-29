@@ -1,0 +1,31 @@
+.ve-doc { display: grid; gap: 1.25rem; }
+.ve-section { width: 100%; }
+.ve-row { display: flex; flex-wrap: wrap; gap: 1rem; }
+.ve-column { min-width: 0; display: grid; gap: 0.85rem; align-content: start; }
+.ve-widget img, .ve-gallery img, .ve-slide img { max-width: 100%; height: auto; display: block; }
+.ve-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0.55rem 1rem; border-radius: 999px; background: #1d4ed8; color: #fff; text-decoration: none; }
+.ve-gallery, .ve-posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+.ve-map, .ve-video { width: 100%; min-height: 16rem; border: 0; }
+.ve-alert, .ve-price, .ve-cta, .ve-box, .ve-form { padding: 1rem; border: 1px solid #d6d3cd; border-radius: 0.75rem; }
+.ve-form { display: grid; gap: 0.5rem; }
+.ve-form input, .ve-form textarea { font: inherit; font-size: max(1rem, 1em); min-height: 44px; }
+.ve-tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ve-flip { display: grid; }
+.ve-flip-back { display: none; }
+.ve-flip:hover .ve-flip-front, .ve-flip:focus-within .ve-flip-front { display: none; }
+.ve-flip:hover .ve-flip-back, .ve-flip:focus-within .ve-flip-back { display: block; }
+.ve-hide-desktop { }
+@media (min-width: 1025px) { .ve-hide-desktop { display: none; } }
+@media (max-width: 1024px) and (min-width: 768px) { .ve-hide-tablet { display: none; } .ve-column { flex-basis: 100% !important; } }
+@media (max-width: 767px) { .ve-hide-mobile { display: none; } .ve-column { flex-basis: 100% !important; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ve-motion-fade { animation: ve-fade 400ms ease-out both; }
+  .ve-motion-slide { animation: ve-slide 400ms ease-out both; }
+  .ve-motion-zoom { animation: ve-zoom 400ms ease-out both; }
+}
+@keyframes ve-fade { from { opacity: 0; } }
+@keyframes ve-slide { from { opacity: 0; transform: translateY(12px); } }
+@keyframes ve-zoom { from { opacity: 0; transform: scale(0.96); } }
+dialog.ve-popup { max-width: min(36rem, calc(100vw - 2rem)); border: 0; border-radius: 1rem; padding: 1.25rem; }
+dialog.ve-popup:modal { overscroll-behavior: contain; }
+dialog.ve-popup::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgb(0 0 0 / 0.45); }

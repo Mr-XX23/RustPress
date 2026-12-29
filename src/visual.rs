@@ -1,0 +1,437 @@
+use std::collections::BTreeMap;
+
+use rustpress_visual_editor::{
+    Document, LinkItem, PostCard, RenderContext, Rendered, parse, render,
+};
+
+use crate::content::{self, Post};
+use crate::db::Pool;
+use crate::error::AppError;
+use crate::media;
+use crate::menus;
+use crate::plugins;
+use crate::render::markdown_to_html;
+use crate::settings;
+use crate::users;
+
+pub const PLUGIN_ID: &str = rustpress_visual_editor::PLUGIN_ID;
+
+pub async fn enabled(pool: &Pool) -> Result<bool, AppError> {
+    let flag: Option<i64> = sqlx::query_scalar("SELECT enabled FROM plugins WHERE id = $1")
+        .bind(PLUGIN_ID)
+        .fetch_optional(pool)
+        .await?;
+    Ok(flag == Some(1))
+}
+
+pub async fn load_document(pool: &Pool, post_id: i64) -> Result<Option<Document>, AppError> {
+    let raw: Option<String> =
+        sqlx::query_scalar("SELECT document FROM visual_documents WHERE post_id = $1")
+            .bind(post_id)
+            .fetch_optional(pool)
+            .await?;
+    match raw {
+        Some(raw) => parse(&raw).map(Some).map_err(AppError::Invalid),
+        None => Ok(None),
+    }
+}
+
+pub async fn save_document(pool: &Pool, post_id: i64, raw: &str) -> Result<Document, AppError> {
+    let document = parse(raw).map_err(AppError::Invalid)?;
+    let stored = serde_json::to_string(&document)
+        .map_err(|_| AppError::Invalid("Could not store the visual document.".into()))?;
+    let now = crate::auth::now_rfc3339()?;
+    sqlx::query(
+        "INSERT INTO visual_documents (post_id, document, updated_at) VALUES ($1, $2, $3)
+         ON CONFLICT(post_id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
+    )
+    .bind(post_id)
+    .bind(&stored)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(document)
+}
+
+pub async fn render_post(pool: &Pool, post: &Post) -> Result<Option<Rendered>, AppError> {
+    if !enabled(pool).await? {
+        return Ok(None);
+    }
+    let Some(document) = load_document(pool, post.id).await? else {
+        return Ok(None);
+    };
+    let ctx = context_for(pool, post).await?;
+    Ok(Some(render(&document, &ctx)))
+}
+
+pub async fn decorate(pool: &Pool, html: String, post: Option<&Post>) -> Result<String, AppError> {
+    if !enabled(pool).await? {
+        return Ok(html);
+    }
+    let mut html = html;
+    let mut links = String::from(
+        "<link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"/visual/theme.css\">",
+    );
+    if let Some(post) = post {
+        links.push_str(&format!(
+            "<link rel=\"stylesheet\" href=\"/visual/posts/{}/css\">",
+            post.id
+        ));
+    }
+    if let Some(index) = html.find("</head>") {
+        html.insert_str(index, &links);
+    }
+    if let Some(header) = assigned_html(pool, "header", post).await? {
+        html = replace_tag(&html, "header", "site-header", &header);
+    }
+    if let Some(footer) = assigned_html(pool, "footer", post).await? {
+        html = replace_tag(&html, "footer", "site-footer", &footer);
+    }
+    let location = match post.map(|item| item.post_type.as_str()) {
+        Some("page") => "page",
+        Some(_) => "single",
+        None if html.contains("No posts yet") || html.contains("post-list") => "archive",
+        None => "",
+    };
+    let own_document = match post {
+        Some(item) => load_document(pool, item.id).await?.is_some(),
+        None => false,
+    };
+    if !location.is_empty()
+        && !own_document
+        && let Some(body) = assigned_html(pool, location, post).await?
+    {
+        html = replace_main(&html, &body);
+    }
+    let popups = popup_html(pool, post).await?;
+    let tail = format!("{popups}<script src=\"/static/visual-editor.js\" defer></script>");
+    if let Some(index) = html.rfind("</body>") {
+        html.insert_str(index, &tail);
+    }
+    Ok(html)
+}
+
+pub async fn theme_css(pool: &Pool) -> Result<String, AppError> {
+    if !enabled(pool).await? {
+        return Ok(String::new());
+    }
+    let mut css = String::new();
+    for location in ["header", "footer", "single", "page", "archive", "popup"] {
+        if location == "popup" {
+            for document in popup_documents(pool).await? {
+                css.push_str(&render(&document, &RenderContext::default()).css);
+            }
+            continue;
+        }
+        if let Some(document) = assigned_document(pool, location).await? {
+            css.push_str(&render(&document, &RenderContext::default()).css);
+        }
+    }
+    Ok(css)
+}
+
+pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppError> {
+    let featured = match post.featured_media_id {
+        Some(id) => media::find_by_id(pool, id).await?,
+        None => None,
+    };
+    let author = users::find_account(pool, post.author_id).await?;
+    let posts = content::list_published_posts(pool, 6).await?;
+    let style = settings::get_raw(pool, "permalink_style")
+        .await
+        .unwrap_or_else(|_| "slug".into());
+    let mut cards = Vec::new();
+    for item in posts {
+        let image = match item.featured_media_id {
+            Some(id) => media::find_by_id(pool, id)
+                .await?
+                .map(|media| media.url())
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        cards.push(PostCard {
+            title: item.title.clone(),
+            href: content::permalink(&style, &item),
+            excerpt: item.excerpt.clone(),
+            image,
+        });
+    }
+    let categories = content::list_terms(pool, "category")
+        .await?
+        .into_iter()
+        .map(|term| LinkItem {
+            href: format!("/category/{}", term.slug),
+            label: term.name,
+        })
+        .collect();
+    let tags = content::list_terms(pool, "tag")
+        .await?
+        .into_iter()
+        .map(|term| LinkItem {
+            href: format!("/tag/{}", term.slug),
+            label: term.name,
+        })
+        .collect();
+    let pages = content::list_published(pool, "page")
+        .await?
+        .into_iter()
+        .map(|page| LinkItem {
+            href: format!("/{}", page.slug),
+            label: page.title,
+        })
+        .collect();
+    let menu = menus::public_nav(pool, "")
+        .await?
+        .into_iter()
+        .map(|item| LinkItem {
+            label: item.label,
+            href: item.href,
+        })
+        .collect();
+    Ok(RenderContext {
+        post_id: post.id,
+        post_title: post.title.clone(),
+        post_excerpt: post.excerpt.clone(),
+        post_content_html: markdown_to_html(&post.body_markdown),
+        featured_url: featured.as_ref().map(|item| item.url()).unwrap_or_default(),
+        featured_alt: featured.map(|item| item.alt).unwrap_or_default(),
+        author_name: author.map(|item| item.display_name).unwrap_or_default(),
+        site_title: settings::load(pool).await?.title,
+        site_logo: String::new(),
+        posts: cards,
+        categories,
+        pages,
+        tags,
+        menu,
+        archives: vec![LinkItem {
+            label: "All posts".into(),
+            href: "/".into(),
+        }],
+        globals: load_globals(pool).await?,
+        ..RenderContext::default()
+    })
+}
+
+async fn load_globals(pool: &Pool) -> Result<BTreeMap<String, Document>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, document FROM visual_templates WHERE kind = 'widget'",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut globals = BTreeMap::new();
+    for (id, raw) in rows {
+        if let Ok(document) = parse(&raw) {
+            globals.insert(id.to_string(), document);
+        }
+    }
+    Ok(globals)
+}
+
+async fn assigned_document(pool: &Pool, location: &str) -> Result<Option<Document>, AppError> {
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT t.document FROM visual_assignments a JOIN visual_templates t ON t.id = a.template_id WHERE a.location = $1",
+    )
+    .bind(location)
+    .fetch_optional(pool)
+    .await?;
+    match raw {
+        Some(raw) => parse(&raw).map(Some).map_err(AppError::Invalid),
+        None => Ok(None),
+    }
+}
+
+async fn assigned_html(
+    pool: &Pool,
+    location: &str,
+    post: Option<&Post>,
+) -> Result<Option<String>, AppError> {
+    let Some(document) = assigned_document(pool, location).await? else {
+        return Ok(None);
+    };
+    let ctx = if let Some(post) = post {
+        context_for(pool, post).await?
+    } else {
+        RenderContext {
+            site_title: settings::load(pool).await?.title,
+            ..RenderContext::default()
+        }
+    };
+    Ok(Some(render(&document, &ctx).html))
+}
+
+async fn popup_documents(pool: &Pool) -> Result<Vec<Document>, AppError> {
+    let rows = sqlx::query_scalar::<_, String>(
+        "SELECT document FROM visual_templates WHERE kind = 'popup' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut documents = Vec::new();
+    for raw in rows {
+        if let Ok(document) = parse(&raw) {
+            documents.push(document);
+        }
+    }
+    Ok(documents)
+}
+
+async fn popup_html(pool: &Pool, post: Option<&Post>) -> Result<String, AppError> {
+    let ctx = if let Some(post) = post {
+        context_for(pool, post).await?
+    } else {
+        RenderContext::default()
+    };
+    let mut html = String::new();
+    for (index, document) in popup_documents(pool).await?.into_iter().enumerate() {
+        let trigger = document
+            .settings
+            .get("popup_trigger")
+            .cloned()
+            .unwrap_or_else(|| "load".into());
+        let delay = document
+            .settings
+            .get("popup_delay")
+            .cloned()
+            .unwrap_or_else(|| "0".into());
+        let selector = document
+            .settings
+            .get("popup_selector")
+            .cloned()
+            .unwrap_or_default();
+        let rendered = render(&document, &ctx);
+        html.push_str(&format!(
+            "<dialog class=\"ve-popup\" id=\"ve-popup-{index}\" data-trigger=\"{}\" data-delay=\"{}\" data-selector=\"{}\" aria-label=\"Popup\"><form method=\"dialog\"><button value=\"close\">Close</button></form>{}</dialog>",
+            rustpress_visual_editor::escape(&trigger),
+            rustpress_visual_editor::escape(&delay),
+            rustpress_visual_editor::escape(&selector),
+            rendered.html
+        ));
+    }
+    Ok(html)
+}
+
+fn replace_tag(html: &str, tag: &str, class_name: &str, inner: &str) -> String {
+    let open = format!("<{tag} class=\"{class_name}\"");
+    let Some(start) = html.find(&open) else {
+        return html.to_string();
+    };
+    let Some(rel_end) = html[start..].find(&format!("</{tag}>")) else {
+        return html.to_string();
+    };
+    let end = start + rel_end + tag.len() + 3;
+    let mut out = String::new();
+    out.push_str(&html[..start]);
+    out.push_str(&format!(
+        "<{tag} class=\"{class_name} ve-theme\">{inner}</{tag}>"
+    ));
+    out.push_str(&html[end..]);
+    out
+}
+
+fn replace_main(html: &str, inner: &str) -> String {
+    let Some(start) = html.find("<main") else {
+        return html.to_string();
+    };
+    let Some(open_end) = html[start..].find('>') else {
+        return html.to_string();
+    };
+    let content_start = start + open_end + 1;
+    let Some(rel_end) = html[content_start..].find("</main>") else {
+        return html.to_string();
+    };
+    let mut out = String::new();
+    out.push_str(&html[..content_start]);
+    out.push_str(inner);
+    out.push_str(&html[content_start + rel_end..]);
+    out
+}
+
+pub async fn save_template(
+    pool: &Pool,
+    name: &str,
+    kind: &str,
+    raw: &str,
+) -> Result<i64, AppError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AppError::Invalid("Enter a template name.".into()));
+    }
+    if !matches!(
+        kind,
+        "page" | "section" | "popup" | "header" | "footer" | "single" | "archive" | "widget"
+    ) {
+        return Err(AppError::Invalid("Choose a template kind.".into()));
+    }
+    let document = parse(raw).map_err(AppError::Invalid)?;
+    let stored = serde_json::to_string(&document)
+        .map_err(|_| AppError::Invalid("Could not store the template.".into()))?;
+    let now = crate::auth::now_rfc3339()?;
+    sqlx::query(
+        "INSERT INTO visual_templates (name, kind, document, created_at) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(name)
+    .bind(kind)
+    .bind(&stored)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    let id: i64 = sqlx::query_scalar("SELECT MAX(id) FROM visual_templates")
+        .fetch_one(pool)
+        .await?;
+    Ok(id)
+}
+
+pub async fn assign(pool: &Pool, location: &str, template_id: i64) -> Result<(), AppError> {
+    if !matches!(
+        location,
+        "header" | "footer" | "single" | "page" | "archive"
+    ) {
+        return Err(AppError::Invalid("Choose a theme location.".into()));
+    }
+    sqlx::query(
+        "INSERT INTO visual_assignments (location, template_id) VALUES ($1, $2)
+         ON CONFLICT(location) DO UPDATE SET template_id = excluded.template_id",
+    )
+    .bind(location)
+    .bind(template_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_templates(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT id, name, kind FROM visual_templates ORDER BY id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn save_form(pool: &Pool, post_id: i64, payload: &str) -> Result<(), AppError> {
+    if payload.len() > 8_000 {
+        return Err(AppError::Invalid("That form is too large.".into()));
+    }
+    let now = crate::auth::now_rfc3339()?;
+    sqlx::query(
+        "INSERT INTO visual_form_entries (post_id, payload, created_at) VALUES ($1, $2, $3)",
+    )
+    .bind(post_id)
+    .bind(payload)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_forms(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppError> {
+    sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT id, payload, created_at FROM visual_form_entries ORDER BY id DESC LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(Into::into)
+}
+
+pub fn skip_wasm(plugin: &plugins::Plugin) -> bool {
+    plugin.wasm_path.is_empty()
+}

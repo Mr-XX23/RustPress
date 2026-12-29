@@ -1,9 +1,28 @@
 {% extends "public_base.html" %}
 {% block title %}{{ title }} · {{ site_title }}{% endblock %}
+{% block head_meta %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% if !meta_description.is_empty() %}
+  <meta name="description" content="{{ meta_description }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  {% endif %}
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  {% if !og_image.is_empty() %}
+  <meta property="og:image" content="{{ og_image }}">
+  <meta name="twitter:card" content="summary_large_image">
+  {% else %}
+  <meta name="twitter:card" content="summary">
+  {% endif %}
+{% endblock %}
 {% block content %}
   <article class="article">
     <p><a href="/">Back to home</a></p>
     <h1>{{ title }}</h1>
+    {% if !author_login.is_empty() %}
+    <p class="muted">By <a href="/author/{{ author_login }}">{{ author_name }}</a></p>
+    {% endif %}
     {% if needs_password %}
     <p>This post is password protected.</p>
     {% if !password_error.is_empty() %}

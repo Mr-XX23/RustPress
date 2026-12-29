@@ -1,6 +1,6 @@
 [package]
 name = "rustpress"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 
 [dependencies]
@@ -26,6 +26,7 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 totp-rs = { version = "5.7.0", default-features = false, features = ["gen_secret", "otpauth"] }
 wasmtime = { version = "29.0.0", default-features = false, features = ["runtime", "cranelift"] }
 minijinja = { version = "3.1.0", features = ["serde"] }
+rustpress-visual-editor = { path = "plugins/visual-editor" }
 
 [dev-dependencies]
 http-body-util = "0.1.5"

@@ -214,7 +214,7 @@ async fn backup_restore_and_upgrade_keep_published_post() {
     std::fs::copy(backup.join("rustpress.db"), dir.join("rustpress.db")).unwrap();
 
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "42");
     let app = router(state);
     let page = app
         .oneshot(

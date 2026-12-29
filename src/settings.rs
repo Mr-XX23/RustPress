@@ -7,6 +7,27 @@ use crate::error::AppError;
 pub const DEFAULT_TITLE: &str = "RustPress";
 pub const DEFAULT_TAGLINE: &str =
     "A publishing site with a focused admin and a readable public front.";
+pub const DEFAULT_POSTS_PER_PAGE: i64 = 10;
+
+#[derive(Clone, Debug)]
+pub struct ReadingSettings {
+    pub posts_per_page: i64,
+    pub front_page_id: Option<i64>,
+    pub posts_page_id: Option<i64>,
+    pub discourage_search_engines: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct DiscussionSettings {
+    pub comments_enabled: bool,
+    pub comments_auto_approve: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct MembershipSettings {
+    pub registration_enabled: bool,
+    pub default_role: String,
+}
 
 #[derive(Clone, Debug)]
 pub struct SiteSettings {
@@ -72,15 +93,142 @@ pub async fn permalink_style(pool: &Pool) -> Result<String, AppError> {
     }
 }
 
+pub async fn reading(pool: &Pool) -> Result<ReadingSettings, AppError> {
+    let posts_per_page = raw(pool, "posts_per_page")
+        .await?
+        .parse::<i64>()
+        .ok()
+        .filter(|n| (1..=100).contains(n))
+        .unwrap_or(DEFAULT_POSTS_PER_PAGE);
+    let front_page_id = raw(pool, "front_page_id")
+        .await?
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0);
+    let posts_page_id = raw(pool, "posts_page_id")
+        .await?
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0);
+    let discourage_search_engines = raw(pool, "discourage_search_engines").await? == "1";
+    Ok(ReadingSettings {
+        posts_per_page,
+        front_page_id,
+        posts_page_id,
+        discourage_search_engines,
+    })
+}
+
+pub async fn save_reading(
+    pool: &Pool,
+    posts_per_page: i64,
+    front_page_id: Option<i64>,
+    posts_page_id: Option<i64>,
+    discourage_search_engines: bool,
+) -> Result<(), AppError> {
+    if !(1..=100).contains(&posts_per_page) {
+        return Err(AppError::Invalid(
+            "Posts per page must be between 1 and 100.".into(),
+        ));
+    }
+    if front_page_id.is_some() && front_page_id == posts_page_id {
+        return Err(AppError::Invalid(
+            "Front page and posts page must be different pages.".into(),
+        ));
+    }
+    put(pool, "posts_per_page", &posts_per_page.to_string()).await?;
+    put(
+        pool,
+        "front_page_id",
+        &front_page_id.map(|id| id.to_string()).unwrap_or_default(),
+    )
+    .await?;
+    put(
+        pool,
+        "posts_page_id",
+        &posts_page_id.map(|id| id.to_string()).unwrap_or_default(),
+    )
+    .await?;
+    put(
+        pool,
+        "discourage_search_engines",
+        if discourage_search_engines { "1" } else { "0" },
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn discussion(pool: &Pool) -> Result<DiscussionSettings, AppError> {
+    let enabled = raw(pool, "comments_enabled").await?;
+    let auto_approve = raw(pool, "comments_auto_approve").await?;
+    Ok(DiscussionSettings {
+        comments_enabled: enabled != "0",
+        comments_auto_approve: auto_approve == "1",
+    })
+}
+
+pub async fn save_discussion(
+    pool: &Pool,
+    comments_enabled: bool,
+    comments_auto_approve: bool,
+) -> Result<(), AppError> {
+    put(
+        pool,
+        "comments_enabled",
+        if comments_enabled { "1" } else { "0" },
+    )
+    .await?;
+    put(
+        pool,
+        "comments_auto_approve",
+        if comments_auto_approve { "1" } else { "0" },
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn membership(pool: &Pool) -> Result<MembershipSettings, AppError> {
+    let registration_enabled = raw(pool, "registration_enabled").await? == "1";
+    let role = raw(pool, "default_role").await?;
+    let default_role = match role.as_str() {
+        "subscriber" | "contributor" | "author" => role,
+        _ => "subscriber".into(),
+    };
+    Ok(MembershipSettings {
+        registration_enabled,
+        default_role,
+    })
+}
+
+pub async fn save_membership(
+    pool: &Pool,
+    registration_enabled: bool,
+    default_role: &str,
+) -> Result<(), AppError> {
+    if !matches!(default_role, "subscriber" | "contributor" | "author") {
+        return Err(AppError::Invalid(
+            "Default role must be subscriber, contributor, or author.".into(),
+        ));
+    }
+    put(
+        pool,
+        "registration_enabled",
+        if registration_enabled { "1" } else { "0" },
+    )
+    .await?;
+    put(pool, "default_role", default_role).await?;
+    Ok(())
+}
+
 pub fn valid_permalink(style: &str) -> bool {
     matches!(style, "slug" | "post" | "date")
 }
 
 pub async fn chrome(pool: &Pool) -> Result<crate::i18n::Chrome, AppError> {
-    Ok(crate::i18n::chrome(
-        &locale(pool).await?,
-        footer_widget(pool).await?,
-    ))
+    let mut chrome = crate::i18n::chrome(&locale(pool).await?, footer_widget(pool).await?);
+    chrome.noindex = reading(pool).await?.discourage_search_engines;
+    chrome.footer_menu = crate::menus::footer_nav(pool).await?;
+    Ok(chrome)
 }
 
 pub async fn save(

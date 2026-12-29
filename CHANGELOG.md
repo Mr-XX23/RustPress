@@ -2,6 +2,39 @@
 
 All notable RustPress releases are listed here. Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 2.1.0 — 2026-12-29
+
+Full WordPress-parity CMS release in Rust — modern admin UI, visual editor plugin, complete publishing workflows, SEO, nested menus, self-registration with email verification, full `/wp-json/wp/v2` CRUD, WASM action/filter hooks, and live Theme Customizer.
+
+### Admin UI & Visual Editor
+
+- Redesigned Dashboard and Admin Manager UI with unified Royal Blue + Cool Slate light/dark design tokens, sticky sidebar, glass header, bento dashboard, and responsive data tables
+- Official `plugins/visual-editor` plugin with separate document storage, widgets, starter templates, theme builder locations, popups, and forms
+
+### Publishing, Taxonomies & Media
+
+- Reading settings: configurable `posts_per_page`, static Front Page, and separate Posts Page
+- Public & admin pagination (`/page/{n}`, `/{slug}/page/{n}`, `/category/{slug}/page/{n}`, `/tag/{slug}/page/{n}`, plus admin list search & pagination)
+- Manual excerpt field on posts/pages, logged-in draft preview, trash restore, permanent delete, and trash bulk actions
+- Dedicated `/admin/categories` and `/admin/tags` management screens
+- Media library inline edit (name & alt text), search filter, and permanent delete with disk cleanup
+
+### SEO, Navigation & People
+
+- `/robots.txt` + search engine visibility toggle (`noindex, nofollow`), canonical URLs, meta descriptions, Open Graph, and Twitter Card tags across default and `themes/ink` templates
+- Paginated `/author/{login}`, `/{year}`, and `/{year}/{month}` archives with author bylines
+- Multi-location menus (`primary` header with multi-level dropdown submenus up to 4 deep + `footer` nav)
+- Self-service `/admin/profile`, content reassignment on user delete with validation banners, public `/register` with `default_role` and optional SMTP email verification (`/register/verify`)
+- Global Discussion settings (`comments_enabled`, `comments_auto_approve`) and inline moderator replies in `/admin/comments`
+
+### REST API, Plugins & Themes
+
+- Full `/wp-json/wp/v2` discovery (`/wp-json`, `/wp-json/wp/v2`), CRUD (`posts`, `pages`, `media`, `categories`, `tags`, `comments`, `settings`), `users/me`, `types`, `taxonomies`, `search`, `X-WP-Total` / `X-WP-TotalPages` headers, `?categories=` / `?tags=` filters, and `?_embed=1` inlining
+- WASM action hooks (`on_publish`, `on_comment`, `on_login`, `on_upload`) with JSON payloads, sanitized WASM filter hooks (`filter_title`, `filter_content`), and plugin uninstall
+- Theme metadata (`theme.json` + CSS headers) and live Theme Customizer (colors, typography, content width, custom CSS served on `/theme.css`)
+
+Download this version from [GitHub Releases](https://github.com/Mr-XX23/RustPress/releases/tag/v2.1.0).
+
 ## 2.0.0 — 2026-12-25
 
 WordPress core publishing jobs, still a Rust runtime. The default editor stays Markdown.

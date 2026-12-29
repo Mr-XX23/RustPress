@@ -1,0 +1,167 @@
+import { createRoot } from "react-dom/client";
+import { Dashboard } from "./Dashboard.jsx";
+import "./admin.css";
+
+const themeMeta = document.querySelector('meta[name="color-scheme"]');
+const themeButtons = document.querySelectorAll("[data-theme-toggle]");
+
+function currentTheme() {
+  return themeMeta?.content === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  if (!themeMeta) {
+    return;
+  }
+  themeMeta.content = theme;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  try {
+    localStorage.setItem("rustpress-theme", theme);
+  } catch {
+    // The theme still applies for this page when storage is blocked.
+  }
+  themeButtons.forEach((button) => {
+    const next = theme === "dark" ? "light" : "dark";
+    button.setAttribute(
+      "aria-label",
+      next === "dark" ? "Switch to dark theme" : "Switch to light theme",
+    );
+  });
+}
+
+if (themeMeta && themeButtons.length > 0) {
+  applyTheme(currentTheme());
+  themeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      applyTheme(currentTheme() === "dark" ? "light" : "dark");
+    });
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === "rustpress-theme") {
+      applyTheme(event.newValue === "dark" ? "dark" : "light");
+    }
+  });
+}
+
+const adminShell = document.querySelector(".admin-shell");
+const navToggle = document.querySelector("[data-nav-toggle]");
+const navBackdrop = document.querySelector("[data-nav-backdrop]");
+const adminNav = document.getElementById("admin-nav");
+const wideNav = window.matchMedia("(min-width: 56rem)");
+
+function setAdminNav(open) {
+  if (!(adminShell instanceof HTMLElement) || !(navToggle instanceof HTMLButtonElement)) {
+    return;
+  }
+  const next = open && !wideNav.matches;
+  adminShell.classList.toggle("nav-open", next);
+  navToggle.setAttribute("aria-expanded", next ? "true" : "false");
+  document.body.classList.toggle("nav-locked", next);
+  if (adminNav instanceof HTMLElement) {
+    adminNav.inert = !wideNav.matches && !next;
+  }
+  if (navBackdrop instanceof HTMLButtonElement) {
+    navBackdrop.tabIndex = next ? 0 : -1;
+  }
+}
+
+if (adminShell && navToggle) {
+  document.documentElement.classList.add("nav-ready");
+  setAdminNav(false);
+  navToggle.addEventListener("click", () => {
+    const open = navToggle.getAttribute("aria-expanded") !== "true";
+    setAdminNav(open);
+    if (open && adminNav instanceof HTMLElement) {
+      const first = adminNav.querySelector("a");
+      if (first instanceof HTMLElement) {
+        first.focus();
+      }
+    }
+  });
+  navBackdrop?.addEventListener("click", () => {
+    setAdminNav(false);
+    navToggle.focus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") {
+      setAdminNav(false);
+      navToggle.focus();
+    }
+  });
+  wideNav.addEventListener("change", () => setAdminNav(false));
+}
+
+document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const input = document.getElementById(button.getAttribute("aria-controls"));
+    if (!(input instanceof HTMLInputElement)) {
+      return;
+    }
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    button.setAttribute("aria-pressed", show ? "true" : "false");
+    button.textContent = show ? "Hide" : "Show";
+  });
+});
+
+function markdownArea() {
+  const area = document.getElementById("body_markdown");
+  return area instanceof HTMLTextAreaElement ? area : null;
+}
+
+document.querySelectorAll("[data-md-wrap]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const area = markdownArea();
+    if (!area) {
+      return;
+    }
+    const wrap = button.getAttribute("data-md-wrap") || "";
+    const start = area.selectionStart ?? 0;
+    const end = area.selectionEnd ?? area.value.length;
+    const selected = area.value.slice(start, end) || "text";
+    area.setRangeText(`${wrap}${selected}${wrap}`, start, end, "end");
+    area.focus();
+    area.setSelectionRange(start + wrap.length, start + wrap.length + selected.length);
+  });
+});
+
+document.querySelectorAll("[data-md-prefix]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const area = markdownArea();
+    if (!area) {
+      return;
+    }
+    const prefix = button.getAttribute("data-md-prefix") || "";
+    const start = area.selectionStart ?? area.value.length;
+    const lineStart = area.value.lastIndexOf("\n", start - 1) + 1;
+    const line = area.value.slice(lineStart, start);
+    const indent = line.match(/^\s*/)?.[0] ?? "";
+    area.setRangeText(`${indent}${prefix}`, lineStart, lineStart, "end");
+    area.focus();
+  });
+});
+
+document.querySelectorAll("[data-insert-markdown]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const area = document.getElementById("body_markdown");
+    if (!(area instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    const snippet = button.getAttribute("data-insert-markdown") || "";
+    const start = area.selectionStart ?? area.value.length;
+    const end = area.selectionEnd ?? area.value.length;
+    area.setRangeText(`\n${snippet}\n`, start, end, "end");
+    area.focus();
+  });
+});
+
+const dashboardRoot = document.getElementById("dashboard-root");
+const dashboardData = document.getElementById("dashboard-data");
+if (dashboardRoot && dashboardData) {
+  try {
+    const data = JSON.parse(dashboardData.textContent || "{}");
+    createRoot(dashboardRoot).render(<Dashboard data={data} />);
+  } catch {
+    // The server-rendered dashboard stays visible when the payload cannot be read.
+  }
+}

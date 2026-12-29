@@ -78,6 +78,64 @@ pub fn can_upload(user: &User) -> bool {
     matches!(user.role.as_str(), "admin" | "editor" | "author")
 }
 
+pub async fn can_modify(pool: &Pool, user: &User, id: i64) -> Result<bool, AppError> {
+    if matches!(user.role.as_str(), "admin" | "editor") {
+        return Ok(true);
+    }
+    if user.role != "author" {
+        return Ok(false);
+    }
+    let owner: Option<i64> = sqlx::query_scalar("SELECT owner_id FROM media WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(owner == Some(user.id))
+}
+
+pub async fn update_meta(
+    pool: &Pool,
+    id: i64,
+    original_name: &str,
+    alt: &str,
+) -> Result<(), AppError> {
+    let original = clean_original_name(original_name);
+    let alt: String = alt.trim().chars().take(200).collect();
+    let updated = sqlx::query("UPDATE media SET original_name = $1, alt = $2 WHERE id = $3")
+        .bind(&original)
+        .bind(&alt)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::Invalid("Missing media item.".into()));
+    }
+    Ok(())
+}
+
+pub async fn delete(pool: &Pool, data_dir: &Path, id: i64) -> Result<bool, AppError> {
+    let Some(item) = find_by_id(pool, id).await? else {
+        return Ok(false);
+    };
+    sqlx::query("UPDATE posts SET featured_media_id = NULL WHERE featured_media_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    let deleted = sqlx::query("DELETE FROM media WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    if deleted.rows_affected() == 0 {
+        return Ok(false);
+    }
+    if let Ok(path) = disk_path(data_dir, &item.rel_path) {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    if let Ok(thumb) = disk_path(data_dir, &thumb_rel_path(&item.rel_path)) {
+        let _ = tokio::fs::remove_file(thumb).await;
+    }
+    Ok(true)
+}
+
 pub fn detect_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     detect_upload(bytes)
         .filter(|found| found.image)
@@ -261,6 +319,20 @@ pub async fn store(
     match result {
         Ok(id) => {
             crate::hooks::fire(crate::hooks::Event::Upload);
+            let payload = serde_json::json!({
+                "event": "upload",
+                "id": id,
+                "mime": mime,
+                "bytes": bytes.len(),
+            })
+            .to_string();
+            let _ = crate::plugins::run_event_with_payload(
+                pool,
+                data_dir,
+                crate::hooks::Event::Upload,
+                &payload,
+            )
+            .await;
             Ok(Media {
                 id,
                 original_name: original,

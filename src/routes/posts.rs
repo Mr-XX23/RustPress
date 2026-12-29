@@ -17,6 +17,7 @@ struct ListRow {
     title: String,
     slug: String,
     href: String,
+    preview_href: String,
     parent_title: String,
     menu_order: i64,
 }
@@ -32,9 +33,14 @@ struct ListTemplate {
     list_href: String,
     bulk_href: String,
     status: String,
+    q: String,
     filtered: bool,
     show_tree: bool,
     items: Vec<ListRow>,
+    page: usize,
+    total_pages: usize,
+    prev_href: String,
+    next_href: String,
 }
 
 #[derive(Template)]
@@ -48,6 +54,7 @@ struct EditTemplate {
     title: String,
     slug: String,
     body_markdown: String,
+    excerpt: String,
     status: String,
     scheduled_at: String,
     error: String,
@@ -68,6 +75,9 @@ struct EditTemplate {
     comments_closed: bool,
     has_password: bool,
     plugin_editor: String,
+    visual_href: String,
+    preview_href: String,
+    view_href: String,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +86,8 @@ pub struct PostForm {
     title: String,
     slug: String,
     body_markdown: String,
+    #[serde(default)]
+    excerpt: String,
     status: String,
     #[serde(default)]
     scheduled_at: String,
@@ -108,6 +120,10 @@ pub struct CsrfForm {
 pub struct ListQuery {
     #[serde(default)]
     status: String,
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    page: Option<usize>,
 }
 
 pub async fn list_posts(
@@ -224,6 +240,74 @@ pub async fn trash_page(
     trash_kind(state, headers, id, form, "page", "/admin/pages").await
 }
 
+pub async fn untrash_post(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    untrash_kind(state, headers, id, form, "post", "/admin/posts").await
+}
+
+pub async fn untrash_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    untrash_kind(state, headers, id, form, "page", "/admin/pages").await
+}
+
+pub async fn delete_post(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    delete_kind(
+        state,
+        headers,
+        id,
+        form,
+        "post",
+        "/admin/posts?status=trash",
+    )
+    .await
+}
+
+pub async fn delete_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    delete_kind(
+        state,
+        headers,
+        id,
+        form,
+        "page",
+        "/admin/pages?status=trash",
+    )
+    .await
+}
+
+pub async fn preview_post(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    preview_kind(state, headers, id, "post").await
+}
+
+pub async fn preview_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    preview_kind(state, headers, id, "page").await
+}
+
 pub async fn restore_post(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -268,16 +352,37 @@ async fn list_kind(
         None
     };
     let status = list_status(&query.status).to_string();
+    let q = query.q.trim().to_string();
     let mut posts = content::list_admin(&state.pool, post_type, author_id).await?;
     if !status.is_empty() {
         posts.retain(|post| post.status == status);
+    } else {
+        posts.retain(|post| post.status != "trash");
     }
+    if !q.is_empty() {
+        let needle = q.to_ascii_lowercase();
+        posts.retain(|post| {
+            post.title.to_ascii_lowercase().contains(&needle)
+                || post.slug.to_ascii_lowercase().contains(&needle)
+        });
+    }
+    const PER_PAGE: usize = 20;
+    let total_pages = posts.len().div_ceil(PER_PAGE).max(1);
+    let page = query.page.unwrap_or(1).clamp(1, total_pages);
+    let start = (page - 1) * PER_PAGE;
+    let end = (start + PER_PAGE).min(posts.len());
+    let page_posts = if start < posts.len() {
+        posts.drain(start..end).collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let style = crate::settings::permalink_style(&state.pool).await?;
     let mut items = Vec::new();
-    for post in posts {
+    for post in page_posts {
         items.push(ListRow {
             parent_title: content::parent_title(&state.pool, post.parent_id).await?,
             href: content::permalink(&style, &post),
+            preview_href: format!("/admin/{}s/{}/preview", post.post_type, post.id),
             id: post.id,
             post_type: post.post_type,
             status: post.status,
@@ -286,6 +391,16 @@ async fn list_kind(
             menu_order: post.menu_order,
         });
     }
+    let prev_href = if page > 1 {
+        admin_list_url(&list_href, &status, &q, page - 1)
+    } else {
+        String::new()
+    };
+    let next_href = if page < total_pages {
+        admin_list_url(&list_href, &status, &q, page + 1)
+    } else {
+        String::new()
+    };
     html(ListTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
@@ -294,11 +409,48 @@ async fn list_kind(
         new_href,
         list_href,
         bulk_href,
-        filtered: !status.is_empty(),
+        filtered: !status.is_empty() || !q.is_empty(),
         status,
+        q,
         show_tree: post_type == "page",
         items,
+        page,
+        total_pages,
+        prev_href,
+        next_href,
     })
+}
+
+fn admin_list_url(list_href: &str, status: &str, q: &str, page: usize) -> String {
+    let mut params = Vec::new();
+    if !status.is_empty() {
+        params.push(format!("status={status}"));
+    }
+    if !q.is_empty() {
+        params.push(format!("q={}", urlencoding_simple(q)));
+    }
+    if page > 1 {
+        params.push(format!("page={page}"));
+    }
+    if params.is_empty() {
+        list_href.to_string()
+    } else {
+        format!("{list_href}?{}", params.join("&"))
+    }
+}
+
+fn urlencoding_simple(input: &str) -> String {
+    let mut out = String::new();
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
 }
 
 async fn page_choices(pool: &crate::db::Pool, editing_id: i64) -> Result<Vec<Post>, AppError> {
@@ -337,6 +489,7 @@ async fn new_kind(
             title: String::new(),
             slug: String::new(),
             body_markdown: String::new(),
+            excerpt: String::new(),
             status: "draft".into(),
             scheduled_at: String::new(),
             error: String::new(),
@@ -357,6 +510,9 @@ async fn new_kind(
             comments_closed: false,
             has_password: false,
             plugin_editor: String::new(),
+            visual_href: String::new(),
+            preview_href: String::new(),
+            view_href: String::new(),
         },
     )
     .await
@@ -397,6 +553,7 @@ async fn create_kind(
                     title: form.title,
                     slug: form.slug,
                     body_markdown: form.body_markdown,
+                    excerpt: form.excerpt,
                     status: form.status,
                     scheduled_at: form.scheduled_at,
                     error: msg,
@@ -418,6 +575,9 @@ async fn create_kind(
                     comments_closed: form.comments_closed == "1",
                     has_password: false,
                     plugin_editor: String::new(),
+                    visual_href: String::new(),
+                    preview_href: String::new(),
+                    view_href: String::new(),
                 },
             )
             .await;
@@ -434,6 +594,7 @@ async fn create_kind(
             title: &form.title,
             slug_input: &form.slug,
             body_markdown: &form.body_markdown,
+            excerpt_input: &form.excerpt,
             status: &form.status,
             scheduled_at: &form.scheduled_at,
             categories: &form.categories,
@@ -462,6 +623,7 @@ async fn create_kind(
                     title: form.title,
                     slug: form.slug,
                     body_markdown: form.body_markdown,
+                    excerpt: form.excerpt,
                     status: form.status,
                     scheduled_at: form.scheduled_at,
                     error: msg,
@@ -483,6 +645,9 @@ async fn create_kind(
                     comments_closed: form.comments_closed == "1",
                     has_password: false,
                     plugin_editor: String::new(),
+                    visual_href: String::new(),
+                    preview_href: String::new(),
+                    view_href: String::new(),
                 },
             )
             .await
@@ -520,6 +685,13 @@ async fn edit_kind(
     let tags = content::term_names(&state.pool, post.id, "tag").await?;
     let can_publish = crate::users::can_publish(&session.user);
     let has_password = post.password_protected();
+    let preview_href = format!("/admin/{post_type}s/{id}/preview");
+    let view_href = if post.status == "published" {
+        let style = crate::settings::permalink_style(&state.pool).await?;
+        content::permalink(&style, &post)
+    } else {
+        String::new()
+    };
     edit_html(
         &state,
         EditTemplate {
@@ -531,6 +703,7 @@ async fn edit_kind(
             title: post.title,
             slug: post.slug,
             body_markdown: post.body_markdown,
+            excerpt: post.excerpt,
             status: post.status,
             scheduled_at: crate::jobs::schedule_input_value(
                 &content::scheduled_at(&state.pool, post.id).await?,
@@ -553,6 +726,13 @@ async fn edit_kind(
             comments_closed: !post.comments_open,
             has_password,
             plugin_editor: String::new(),
+            visual_href: if crate::visual::enabled(&state.pool).await? {
+                format!("/admin/visual/{id}")
+            } else {
+                String::new()
+            },
+            preview_href,
+            view_href,
         },
     )
     .await
@@ -597,6 +777,7 @@ async fn update_kind(
                     title: form.title,
                     slug: form.slug,
                     body_markdown: form.body_markdown,
+                    excerpt: form.excerpt,
                     status: form.status,
                     scheduled_at: form.scheduled_at,
                     error: msg,
@@ -618,6 +799,9 @@ async fn update_kind(
                     comments_closed: form.comments_closed == "1",
                     has_password: post.password_protected(),
                     plugin_editor: String::new(),
+                    visual_href: String::new(),
+                    preview_href: format!("/admin/{post_type}s/{id}/preview"),
+                    view_href: String::new(),
                 },
             )
             .await;
@@ -634,6 +818,7 @@ async fn update_kind(
             title: &form.title,
             slug_input: &form.slug,
             body_markdown: &form.body_markdown,
+            excerpt_input: &form.excerpt,
             status: &form.status,
             scheduled_at: &form.scheduled_at,
             categories: &form.categories,
@@ -662,6 +847,7 @@ async fn update_kind(
                     title: form.title,
                     slug: form.slug,
                     body_markdown: form.body_markdown,
+                    excerpt: form.excerpt,
                     status: form.status,
                     scheduled_at: form.scheduled_at,
                     error: msg,
@@ -683,6 +869,9 @@ async fn update_kind(
                     comments_closed: form.comments_closed == "1",
                     has_password: post.password_protected() && form.clear_password != "1",
                     plugin_editor: String::new(),
+                    visual_href: String::new(),
+                    preview_href: format!("/admin/{post_type}s/{id}/preview"),
+                    view_href: String::new(),
                 },
             )
             .await
@@ -744,8 +933,86 @@ async fn trash_kind(
     if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
         return Ok(forbidden());
     }
-    content::set_status(&state.pool, id, "trash").await?;
+    content::move_to_trash(&state.pool, id).await?;
     Ok(see_other(list_href))
+}
+
+async fn untrash_kind(
+    state: AppState,
+    headers: HeaderMap,
+    id: i64,
+    form: CsrfForm,
+    post_type: &str,
+    list_href: &str,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(see_other(list_href));
+    };
+    if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
+        return Ok(forbidden());
+    }
+    if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
+        return Ok(forbidden());
+    }
+    content::restore_from_trash(&state.pool, id).await?;
+    Ok(see_other(list_href))
+}
+
+async fn delete_kind(
+    state: AppState,
+    headers: HeaderMap,
+    id: i64,
+    form: CsrfForm,
+    post_type: &str,
+    list_href: &str,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(see_other(list_href));
+    };
+    if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
+        return Ok(forbidden());
+    }
+    if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
+        return Ok(forbidden());
+    }
+    content::delete_permanently(&state.pool, id).await?;
+    Ok(see_other(list_href))
+}
+
+async fn preview_kind(
+    state: AppState,
+    headers: HeaderMap,
+    id: i64,
+    post_type: &str,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !crate::users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
+        return Ok(forbidden());
+    }
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(see_other("/admin"));
+    };
+    if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
+        return Ok(forbidden());
+    }
+    crate::routes::public::show_preview(&state, &headers, post).await
 }
 
 async fn bulk_kind(
@@ -760,11 +1027,13 @@ async fn bulk_kind(
     };
     let mut csrf_token = String::new();
     let mut status = String::new();
+    let mut action = String::new();
     let mut ids = Vec::new();
     for (key, value) in pairs {
         match key.as_str() {
             "csrf_token" => csrf_token = value,
             "status" => status = value,
+            "action" => action = value,
             "ids" => {
                 if let Ok(id) = value.parse::<i64>() {
                     ids.push(id);
@@ -786,13 +1055,20 @@ async fn bulk_kind(
         let Some(post) = content::find_by_id(&state.pool, id).await? else {
             continue;
         };
-        if post.post_type != post_type
-            || post.status == "trash"
-            || !content::can_edit(&session.user, post.author_id)
-        {
+        if post.post_type != post_type || !content::can_edit(&session.user, post.author_id) {
             continue;
         }
-        content::set_status(&state.pool, id, "trash").await?;
+        if action == "restore" {
+            if post.status == "trash" {
+                content::restore_from_trash(&state.pool, id).await?;
+            }
+        } else if action == "delete" {
+            if post.status == "trash" {
+                content::delete_permanently(&state.pool, id).await?;
+            }
+        } else if post.status != "trash" {
+            content::move_to_trash(&state.pool, id).await?;
+        }
     }
     Ok(see_other(&list_back(list_href, &status)))
 }

@@ -357,6 +357,7 @@ async fn save_item(
             title,
             slug_input: item_slug,
             body_markdown: body,
+            excerpt_input: "",
             status,
             scheduled_at: "",
             categories: "",

@@ -4,6 +4,10 @@ pub fn markdown_to_html(markdown: &str) -> String {
     ammonia::clean(&html)
 }
 
+pub fn clean_html(html: &str) -> String {
+    ammonia::clean(html)
+}
+
 pub fn clean_editor_html(html: &str) -> String {
     use std::collections::{HashMap, HashSet};
 

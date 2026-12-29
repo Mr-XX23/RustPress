@@ -4,6 +4,10 @@
   {% include "partials/head.html" %}
   <link rel="stylesheet" href="/theme.css">
   <title>{% block title %}{{ site_title }}{% endblock %}</title>
+  {% if chrome.noindex %}
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+  {% block head_meta %}{% endblock %}
   <link rel="alternate" type="application/rss+xml" title="{{ site_title }} RSS" href="/feed">
 </head>
 <body class="public-body">
@@ -13,7 +17,10 @@
     <nav class="site-nav" aria-label="Primary">
       <ul role="list">
         {% for item in menu_items %}
-        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        <li{% if !item.submenu_html.is_empty() %} class="has-submenu"{% endif %}>
+          <a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+          {{ item.submenu_html|safe }}
+        </li>
         {% endfor %}
       </ul>
     </nav>
@@ -29,6 +36,15 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="site-footer">
+    {% if !chrome.footer_menu.is_empty() %}
+    <nav class="footer-nav" aria-label="Footer">
+      <ul role="list">
+        {% for item in chrome.footer_menu %}
+        <li><a href="{{ item.href }}">{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
     {% if !chrome.widget.is_empty() %}
     <p>{{ chrome.widget }}</p>
     {% endif %}

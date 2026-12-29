@@ -39,6 +39,11 @@
         {% else %}
         {{ plugin_editor|safe }}
         {% endif %}
+        <div class="field">
+          <label for="excerpt">Excerpt</label>
+          <textarea id="excerpt" name="excerpt" rows="3" maxlength="500" aria-describedby="excerpt-hint">{{ excerpt }}</textarea>
+          <p class="hint" id="excerpt-hint">Optional summary shown on lists and feeds. Leave blank to generate from the body.</p>
+        </div>
       </section>
       <aside class="panel">
         <fieldset class="choice-list">
@@ -110,9 +115,24 @@
         </div>
         {% endif %}
         <p><button type="submit">Save</button></p>
+        {% if editing && !preview_href.is_empty() %}
+        <p><a href="{{ preview_href }}">Preview</a></p>
+        {% endif %}
+        {% if !view_href.is_empty() %}
+        <p><a href="{{ view_href }}">View</a></p>
+        {% endif %}
+        {% if !visual_href.is_empty() %}
+        <p><a href="{{ visual_href }}">Edit with Visual Editor</a></p>
+        {% endif %}
       </aside>
     </div>
   </form>
+  {% if status == "trash" && editing %}
+  <form method="post" action="{{ action }}/untrash">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p><button class="secondary" type="submit">Restore from trash</button></p>
+  </form>
+  {% endif %}
   <section class="panel media-picker" aria-labelledby="media-picker-heading">
     <h2 id="media-picker-heading">Media</h2>
     <p class="hint">Insert an image into the body, or <a href="/admin/media">upload a new file</a>.</p>

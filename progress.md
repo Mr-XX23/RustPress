@@ -8,11 +8,11 @@ Master boxes: [checklist.md](checklist.md).
 
 | Field | Value |
 |---|---|
-| Date | 2026-12-25 |
-| Release | V2 — WordPress parity |
-| Current phase | Phase 46 — V2 harden and ship |
-| Code | Version `2.0.0` is published. Schema phase is 40. |
-| Next action | Version 2 is released |
+| Date | 2026-12-29 |
+| Release | 2.1.0 — Full WordPress-parity release |
+| Current phase | Released `2.1.0` |
+| Code | Redesigned admin UI, Visual Editor plugin, Trash restore/preview, Batch 1 (Reading/pagination/excerpt/permanent delete/terms/media CRUD), Batch 2 (SEO/archives/nested multi-location menus/profile/reassignment/registration+email verify/discussion), and Batch 3 (full `/wp-json/wp/v2` CRUD + `_embed`, WASM action/filter hooks + uninstall, Theme metadata & Customizer). Schema phase is 42. Version is `2.1.0`. |
+| Next action | Ready to begin Rust-Motor or push `v2.1.0` release tag |
 | Blocker | None |
 
 ## Shipped
@@ -250,10 +250,17 @@ Full-product docs: spec, architecture, data, technology, security, plan, deploy,
 - Changelog and release notes are in `CHANGELOG.md` and `release/2.0.0.md`
 - Tag `v2.0.0` and GitHub release with Windows and Linux binaries
 
+### Visual editor plugin
+
+- Official plugin `plugins/visual-editor` stays separate from core
+- Enable it on Plugins, then open a saved post or page with Edit with Visual Editor
+- The document is stored apart from Markdown
+- Disabling the plugin restores the Markdown body on the public site
+- Widgets, sections, columns, responsive styles, templates, theme locations, popups, and forms are in the plugin
+
 ## Not started
 
 - Phase 33 service install on a real Windows or Linux host (scripts are in `deploy/`)
-- After V2: official visual editor plugin, Elementor-like
 
 ## How to update this file
 
@@ -307,3 +314,6 @@ When a phase or task finishes:
 | 2026-12-25 | Phase 45: editor plugin slot and sample editor |
 | 2026-12-25 | Phase 46: V2 success list passed; `2.0.0` ready, not published |
 | 2026-12-25 | Version 2.0.0: changelog, GitHub release feed, public tag `v2.0.0` |
+| 2026-12-29 | Visual editor plugin: separate document, widgets, and public render |
+| 2026-12-29 | Trash restore and logged-in draft preview for posts and pages |
+| 2026-12-29 | Version 2.1.0: redesigned admin UI, Batch 1–3 WordPress parity (SQLite + live Postgres 16 verified) |

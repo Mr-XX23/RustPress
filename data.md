@@ -17,7 +17,7 @@ Each table is tagged with the release that introduces it. Do not create later ta
 | key | TEXT PK | |
 | value | TEXT | |
 
-Phase 1 writes `schema_phase = 1`. Phase 2 sets it to `2`. Phase 3 sets it to `3`. Phase 4 sets it to `4`. Phase 5 sets it to `5`. Phase 6 sets it to `6`. Phase 7 sets it to `7`. Phase 9 sets it to `9`. Phase 10 sets it to `10`. Phase 11 sets it to `11`. Phase 12 sets it to `12`. Phase 13 sets it to `13`. Phase 14 sets it to `14`. Phase 15 sets it to `15`. Phase 19 sets it to `19`. Phase 20 sets it to `20`. Phase 39 sets it to `39`. Phase 40 sets it to `40`. Later phases may update this or drop the table once real content tables exist.
+Phase 1 writes `schema_phase = 1`. Phase 2 sets it to `2`. Phase 3 sets it to `3`. Phase 4 sets it to `4`. Phase 5 sets it to `5`. Phase 6 sets it to `6`. Phase 7 sets it to `7`. Phase 9 sets it to `9`. Phase 10 sets it to `10`. Phase 11 sets it to `11`. Phase 12 sets it to `12`. Phase 13 sets it to `13`. Phase 14 sets it to `14`. Phase 15 sets it to `15`. Phase 19 sets it to `19`. Phase 20 sets it to `20`. Phase 39 sets it to `39`. Phase 40 sets it to `40`. Phase 47 sets it to `41`. Trash restore sets it to `42`. Later phases may update this or drop the table once real content tables exist.
 
 SQLx also creates its own `_sqlx_migrations` table.
 
@@ -59,6 +59,7 @@ SQLx also creates its own `_sqlx_migrations` table.
 | published_at | TEXT NULL | |
 | created_at | TEXT | |
 | updated_at | TEXT | |
+| status_before_trash | TEXT NULL | Status to restore after trash. Empty rows restore as draft. |
 
 Indexes: `(post_type, status, published_at)`, `(slug, post_type)`.
 

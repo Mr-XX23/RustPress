@@ -5,6 +5,7 @@ use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
 
 use crate::AppState;
+use crate::content::{self, Post};
 use crate::error::AppError;
 use crate::routes::{csrf_ok, current_session, forbidden, see_other};
 use crate::settings::{self, SmtpForm};
@@ -21,6 +22,15 @@ struct SettingsTemplate {
     locale: String,
     footer_widget: String,
     permalink_style: String,
+    posts_per_page: i64,
+    front_page_id: i64,
+    posts_page_id: i64,
+    discourage_search_engines: bool,
+    comments_enabled: bool,
+    comments_auto_approve: bool,
+    registration_enabled: bool,
+    default_role: String,
+    pages: Vec<Post>,
     smtp_host: String,
     smtp_port: String,
     smtp_username: String,
@@ -41,6 +51,24 @@ pub struct SettingsForm {
     footer_widget: String,
     #[serde(default)]
     permalink_style: String,
+    #[serde(default)]
+    posts_per_page: String,
+    #[serde(default)]
+    front_page_id: String,
+    #[serde(default)]
+    posts_page_id: String,
+    #[serde(default)]
+    reading_present: String,
+    #[serde(default)]
+    discourage_search_engines: String,
+    #[serde(default)]
+    comments_enabled: String,
+    #[serde(default)]
+    comments_auto_approve: String,
+    #[serde(default)]
+    registration_enabled: String,
+    #[serde(default)]
+    default_role: String,
     #[serde(default)]
     smtp_host: String,
     #[serde(default)]
@@ -104,7 +132,54 @@ pub async fn post_settings(
     } else {
         form.permalink_style.clone()
     };
-    match settings::save(
+    let current_reading = settings::reading(&state.pool).await?;
+    let current_discussion = settings::discussion(&state.pool).await?;
+    let current_membership = settings::membership(&state.pool).await?;
+    let posts_per_page = if form.posts_per_page.trim().is_empty() {
+        current_reading.posts_per_page
+    } else {
+        form.posts_per_page
+            .trim()
+            .parse::<i64>()
+            .unwrap_or_default()
+    };
+    let front_page_id = if form.front_page_id.is_empty() {
+        current_reading.front_page_id
+    } else {
+        content::parse_optional_id(&form.front_page_id)
+    };
+    let posts_page_id = if form.posts_page_id.is_empty() {
+        current_reading.posts_page_id
+    } else {
+        content::parse_optional_id(&form.posts_page_id)
+    };
+    let has_toggles = form.reading_present == "1";
+    let discourage_search_engines = if has_toggles {
+        form.discourage_search_engines == "1"
+    } else {
+        current_reading.discourage_search_engines
+    };
+    let comments_enabled = if has_toggles {
+        form.comments_enabled == "1"
+    } else {
+        current_discussion.comments_enabled
+    };
+    let comments_auto_approve = if has_toggles {
+        form.comments_auto_approve == "1"
+    } else {
+        current_discussion.comments_auto_approve
+    };
+    let registration_enabled = if has_toggles {
+        form.registration_enabled == "1"
+    } else {
+        current_membership.registration_enabled
+    };
+    let default_role = if form.default_role.is_empty() {
+        current_membership.default_role
+    } else {
+        form.default_role.clone()
+    };
+    let save_result = match settings::save(
         &state.pool,
         &form.site_title,
         &form.site_tagline,
@@ -115,6 +190,21 @@ pub async fn post_settings(
     )
     .await
     {
+        Ok(()) => {
+            settings::save_reading(
+                &state.pool,
+                posts_per_page,
+                front_page_id,
+                posts_page_id,
+                discourage_search_engines,
+            )
+            .await?;
+            settings::save_discussion(&state.pool, comments_enabled, comments_auto_approve).await?;
+            settings::save_membership(&state.pool, registration_enabled, &default_role).await
+        }
+        Err(err) => Err(err),
+    };
+    match save_result {
         Ok(_) => {
             render(
                 &state,
@@ -126,6 +216,7 @@ pub async fn post_settings(
             .await
         }
         Err(AppError::Invalid(msg)) => {
+            let pages = content::list_published(&state.pool, "page").await?;
             let html = SettingsTemplate {
                 login: session.user.login,
                 csrf_token: session.csrf_token,
@@ -135,6 +226,15 @@ pub async fn post_settings(
                 locale: form.locale,
                 footer_widget: form.footer_widget,
                 permalink_style: form.permalink_style,
+                posts_per_page,
+                front_page_id: front_page_id.unwrap_or(0),
+                posts_page_id: posts_page_id.unwrap_or(0),
+                discourage_search_engines,
+                comments_enabled,
+                comments_auto_approve,
+                registration_enabled,
+                default_role,
+                pages,
                 smtp_host: form.smtp_host,
                 smtp_port: form.smtp_port,
                 smtp_username: form.smtp_username,
@@ -159,6 +259,10 @@ async fn render(
     saved: bool,
 ) -> Result<Response, AppError> {
     let site = settings::load(&state.pool).await?;
+    let reading = settings::reading(&state.pool).await?;
+    let discussion = settings::discussion(&state.pool).await?;
+    let membership = settings::membership(&state.pool).await?;
+    let pages = content::list_published(&state.pool, "page").await?;
     let mail = settings::mail(&state.pool).await?;
     let smtp_port = if mail.port == 587 && mail.host.is_empty() {
         String::new()
@@ -174,6 +278,15 @@ async fn render(
         locale: settings::locale(&state.pool).await?,
         footer_widget: settings::footer_widget(&state.pool).await?,
         permalink_style: settings::permalink_style(&state.pool).await?,
+        posts_per_page: reading.posts_per_page,
+        front_page_id: reading.front_page_id.unwrap_or(0),
+        posts_page_id: reading.posts_page_id.unwrap_or(0),
+        discourage_search_engines: reading.discourage_search_engines,
+        comments_enabled: discussion.comments_enabled,
+        comments_auto_approve: discussion.comments_auto_approve,
+        registration_enabled: membership.registration_enabled,
+        default_role: membership.default_role,
+        pages,
         smtp_host: mail.host,
         smtp_port,
         smtp_username: mail.username,

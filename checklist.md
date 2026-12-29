@@ -141,3 +141,5 @@ Live summary: [progress.md](progress.md).
 - [x] Phase 44 `/sitemap.xml` and `/oembed` work
 - [x] Phase 45 a plugin can replace the editor; Markdown remains the default
 - [x] Phase 46 V2 success list passes and `2.0.0` is ready to release
+- [x] Visual editor plugin builds pages separately from Markdown core
+- [x] Trash restore and draft preview work for posts and pages

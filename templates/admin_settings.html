@@ -44,6 +44,46 @@
         <option value="date"{% if permalink_style == "date" %} selected{% endif %}>/{year}/{month}/{day}/{slug}</option>
       </select>
     </div>
+    <h2>Reading</h2>
+    <input type="hidden" name="reading_present" value="1">
+    <div class="field">
+      <label for="posts_per_page">Posts per page</label>
+      <input id="posts_per_page" name="posts_per_page" type="number" min="1" max="100" value="{{ posts_per_page }}">
+      <p class="hint">Number of posts shown per page on the blog home and archive pages.</p>
+    </div>
+    <div class="field">
+      <label for="front_page_id">Front page displays</label>
+      <select id="front_page_id" name="front_page_id">
+        <option value="0"{% if front_page_id == 0 %} selected{% endif %}>Your latest posts</option>
+        {% for page in pages %}
+        <option value="{{ page.id }}"{% if front_page_id == page.id %} selected{% endif %}>Static page: {{ page.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="posts_page_id">Posts page</label>
+      <select id="posts_page_id" name="posts_page_id">
+        <option value="0"{% if posts_page_id == 0 %} selected{% endif %}>None</option>
+        {% for page in pages %}
+        <option value="{{ page.id }}"{% if posts_page_id == page.id %} selected{% endif %}>{{ page.title }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Optional published page that lists your blog posts when a static front page is selected.</p>
+    </div>
+    <label><input type="checkbox" name="discourage_search_engines" value="1"{% if discourage_search_engines %} checked{% endif %}> Discourage search engines from indexing this site</label>
+    <h2>Discussion</h2>
+    <label><input type="checkbox" name="comments_enabled" value="1"{% if comments_enabled %} checked{% endif %}> Allow visitors to post comments on published content</label>
+    <label><input type="checkbox" name="comments_auto_approve" value="1"{% if comments_auto_approve %} checked{% endif %}> Publish new comments immediately without moderation</label>
+    <h2>Membership</h2>
+    <label><input type="checkbox" name="registration_enabled" value="1"{% if registration_enabled %} checked{% endif %}> Anyone can register at <code>/register</code></label>
+    <div class="field">
+      <label for="default_role">New user default role</label>
+      <select id="default_role" name="default_role">
+        <option value="subscriber"{% if default_role == "subscriber" %} selected{% endif %}>Subscriber</option>
+        <option value="contributor"{% if default_role == "contributor" %} selected{% endif %}>Contributor</option>
+        <option value="author"{% if default_role == "author" %} selected{% endif %}>Author</option>
+      </select>
+    </div>
     <h2>Mail</h2>
     {% if smtp_from_env %}
     <p class="hint">SMTP is set by environment variables and overrides these fields.</p>

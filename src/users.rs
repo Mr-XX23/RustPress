@@ -99,6 +99,72 @@ pub async fn list_accounts(pool: &Pool) -> Result<Vec<Account>, AppError> {
         .collect())
 }
 
+pub async fn find_account_by_login(pool: &Pool, login: &str) -> Result<Option<Account>, AppError> {
+    let row = sqlx::query_as::<_, (i64, String, String, String, String)>(
+        "SELECT id, login, email, display_name, role FROM users WHERE login = $1",
+    )
+    .bind(login)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(id, login, email, display_name, role)| Account {
+        id,
+        login,
+        email,
+        display_name,
+        role,
+    }))
+}
+
+pub async fn update_profile(
+    pool: &Pool,
+    user_id: i64,
+    display_name: &str,
+    email: &str,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), AppError> {
+    let display_name = display_name.trim();
+    if display_name.is_empty() || display_name.chars().count() > 80 {
+        return Err(AppError::Invalid(
+            "Enter a display name (1–80 characters).".into(),
+        ));
+    }
+    let email = email.trim();
+    if !email.contains('@') || email.len() > 254 {
+        return Err(AppError::Invalid("Enter a valid email.".into()));
+    }
+    if !new_password.is_empty() {
+        if new_password.len() < 8 {
+            return Err(AppError::Invalid(
+                "Password must be at least 8 characters.".into(),
+            ));
+        }
+        let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(pool)
+            .await?;
+        if !auth::verify_password(current_password, &hash) {
+            return Err(AppError::Invalid("Current password did not match.".into()));
+        }
+    }
+    sqlx::query("UPDATE users SET display_name = $1, email = $2 WHERE id = $3")
+        .bind(display_name)
+        .bind(email)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .map_err(|err| match err {
+            err if crate::db::unique_violation(&err) => {
+                AppError::Invalid("Email is already used.".into())
+            }
+            other => other.into(),
+        })?;
+    if !new_password.is_empty() {
+        set_password(pool, user_id, new_password).await?;
+    }
+    Ok(())
+}
+
 pub async fn find_account(pool: &Pool, id: i64) -> Result<Option<Account>, AppError> {
     let row = sqlx::query_as::<_, (i64, String, String, String, String)>(
         "SELECT id, login, email, display_name, role FROM users WHERE id = $1",
@@ -115,18 +181,16 @@ pub async fn find_account(pool: &Pool, id: i64) -> Result<Option<Account>, AppEr
     }))
 }
 
-pub async fn create_account(
+pub async fn create_account_with_hash(
     pool: &Pool,
     login: &str,
     email: &str,
-    password: &str,
+    password_hash: &str,
     role: &str,
 ) -> Result<i64, AppError> {
-    validate_setup(login, email, password).map_err(|msg| AppError::Invalid(msg.into()))?;
     if !valid_role(role) {
         return Err(AppError::Invalid("Choose a valid role.".into()));
     }
-    let hash = auth::hash_password(password)?;
     let created_at = auth::now_rfc3339()?;
     let result = sqlx::query_scalar(
         "INSERT INTO users (login, email, password_hash, display_name, role, created_at)
@@ -134,7 +198,7 @@ pub async fn create_account(
     )
     .bind(login.trim())
     .bind(email.trim())
-    .bind(hash)
+    .bind(password_hash)
     .bind(login.trim())
     .bind(role)
     .bind(created_at)
@@ -147,6 +211,18 @@ pub async fn create_account(
         }
         Err(err) => Err(err.into()),
     }
+}
+
+pub async fn create_account(
+    pool: &Pool,
+    login: &str,
+    email: &str,
+    password: &str,
+    role: &str,
+) -> Result<i64, AppError> {
+    validate_setup(login, email, password).map_err(|msg| AppError::Invalid(msg.into()))?;
+    let hash = auth::hash_password(password)?;
+    create_account_with_hash(pool, login, email, &hash, role).await
 }
 
 pub async fn update_account(
@@ -197,6 +273,15 @@ pub async fn update_account(
 }
 
 pub async fn delete_account(pool: &Pool, id: i64, actor_id: i64) -> Result<(), AppError> {
+    delete_account_reassign(pool, id, actor_id, None).await
+}
+
+pub async fn delete_account_reassign(
+    pool: &Pool,
+    id: i64,
+    actor_id: i64,
+    reassign_to: Option<i64>,
+) -> Result<(), AppError> {
     if id == actor_id {
         return Err(AppError::Invalid(
             "You cannot delete your own account.".into(),
@@ -213,10 +298,36 @@ pub async fn delete_account(pool: &Pool, id: i64, actor_id: i64) -> Result<(), A
         .fetch_one(pool)
         .await?;
     if owned > 0 {
-        return Err(AppError::Invalid(
-            "Reassign or trash this user’s posts before deleting the account.".into(),
-        ));
+        let Some(target_id) = reassign_to.filter(|target| *target > 0 && *target != id) else {
+            return Err(AppError::Invalid(
+                "Choose another user to reassign this user’s posts before deleting.".into(),
+            ));
+        };
+        if find_account(pool, target_id).await?.is_none() {
+            return Err(AppError::Invalid(
+                "Reassign target user does not exist.".into(),
+            ));
+        }
+        sqlx::query("UPDATE posts SET author_id = $1 WHERE author_id = $2")
+            .bind(target_id)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        sqlx::query("UPDATE media SET owner_id = $1 WHERE owner_id = $2")
+            .bind(target_id)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        sqlx::query("UPDATE revisions SET author_id = $1 WHERE author_id = $2")
+            .bind(target_id)
+            .bind(id)
+            .execute(pool)
+            .await?;
     }
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(id)
         .execute(pool)

@@ -4,7 +4,7 @@
   <div class="page-head">
     <div>
       <h1>Plugins</h1>
-      <p class="muted">WASM modules run on internal hooks. Publish runs: {{ publish_runs }}.</p>
+      <p class="muted">WASM modules run on internal hooks. Publish runs: {{ publish_runs }}. Enable Visual Editor, then open a saved post and choose Edit with Visual Editor. Markdown stays the default body.</p>
     </div>
   </div>
   {% if !error.is_empty() %}
@@ -15,32 +15,43 @@
     {% if items.is_empty() %}
     <p class="muted">No plugins yet.</p>
     {% else %}
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="plugins-table-caption">
     <table>
+      <caption class="visually-hidden" id="plugins-table-caption">Installed plugins</caption>
       <thead>
-        <tr><th>Name</th><th>Id</th><th>Version</th><th>Status</th><th></th></tr>
+        <tr><th scope="col">Name</th><th scope="col">Id</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
       </thead>
       <tbody>
         {% for item in items %}
         <tr>
-          <td>{{ item.name }}</td>
-          <td><code>{{ item.id }}</code></td>
-          <td>{{ item.version }}</td>
-          <td>{% if item.enabled %}Enabled{% else %}Disabled{% endif %}</td>
-          <td>
-            <form method="post" action="{% if item.enabled %}/admin/plugins/{{ item.id }}/disable{% else %}/admin/plugins/{{ item.id }}/enable{% endif %}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="secondary" type="submit">{% if item.enabled %}Disable{% else %}Enable{% endif %}</button>
-            </form>
+          <th scope="row" data-label="Name">{{ item.name }}</th>
+          <td data-label="Id"><code>{{ item.id }}</code></td>
+          <td data-label="Version">{{ item.version }}</td>
+          <td data-label="Status">{% if item.enabled %}<span class="badge published">Enabled</span>{% else %}<span class="badge draft">Disabled</span>{% endif %}</td>
+          <td data-label="Actions">
+            <div class="row-actions">
+              <form method="post" action="{% if item.enabled %}/admin/plugins/{{ item.id }}/disable{% else %}/admin/plugins/{{ item.id }}/enable{% endif %}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="secondary" type="submit">{% if item.enabled %}Disable{% else %}Enable{% endif %}<span class="visually-hidden"> {{ item.name }}</span></button>
+              </form>
+              {% if !item.wasm_path.is_empty() %}
+              <form method="post" action="/admin/plugins/{{ item.id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="danger" type="submit">Uninstall<span class="visually-hidden"> {{ item.name }}</span></button>
+              </form>
+              {% endif %}
+            </div>
           </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% endif %}
   </section>
   <section class="panel">
     <h2>Install WASM plugin</h2>
-    <p class="hint">Plugins must export <code>on_publish</code> (and optionally other hook names). An enabled plugin that exports <code>editor_html</code> replaces the Markdown editor. Max 2&nbsp;MiB.</p>
+    <p class="hint">Plugins can export action hooks (<code>on_publish</code>, <code>on_comment</code>, <code>on_login</code>, <code>on_upload</code> — zero-arg or <code>(ptr, len)</code> with JSON payload), content/title filters (<code>filter_content</code>, <code>filter_title</code>), or <code>editor_html</code>. Max 2&nbsp;MiB.</p>
     <form method="post" action="/admin/plugins" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">

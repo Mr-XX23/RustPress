@@ -45,7 +45,24 @@ pub async fn submit(
     email: &str,
     body: &str,
 ) -> Result<i64, AppError> {
+    submit_with_status(pool, post_id, parent_id, name, email, body, "pending").await
+}
+
+pub async fn submit_with_status(
+    pool: &Pool,
+    post_id: i64,
+    parent_id: Option<i64>,
+    name: &str,
+    email: &str,
+    body: &str,
+    status: &str,
+) -> Result<i64, AppError> {
     validate(name, email, body)?;
+    let status = if status == "approved" {
+        "approved"
+    } else {
+        "pending"
+    };
     if let Some(parent_id) = parent_id {
         let parent: Option<(i64, String)> =
             sqlx::query_as("SELECT post_id, status FROM comments WHERE id = $1")
@@ -53,7 +70,8 @@ pub async fn submit(
                 .fetch_optional(pool)
                 .await?;
         match parent {
-            Some((parent_post, status)) if parent_post == post_id && status == "approved" => {}
+            Some((parent_post, parent_status))
+                if parent_post == post_id && parent_status == "approved" => {}
             _ => {
                 return Err(AppError::Invalid(
                     "That comment cannot be replied to.".into(),
@@ -64,18 +82,28 @@ pub async fn submit(
     let created_at = auth::now_rfc3339()?;
     let id = sqlx::query_scalar(
         "INSERT INTO comments (post_id, parent_id, author_name, author_email, body, status, created_at)
-         VALUES ($1, $2, $3, $4, $5, 'pending', $6) RETURNING id",
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(post_id)
     .bind(parent_id)
     .bind(name.trim())
     .bind(email.trim())
     .bind(body.trim())
+    .bind(status)
     .bind(created_at)
     .fetch_one(pool)
     .await?;
     crate::hooks::fire(crate::hooks::Event::Comment);
     Ok(id)
+}
+
+pub async fn find_post_id(pool: &Pool, comment_id: i64) -> Result<Option<i64>, AppError> {
+    Ok(
+        sqlx::query_scalar("SELECT post_id FROM comments WHERE id = $1")
+            .bind(comment_id)
+            .fetch_optional(pool)
+            .await?,
+    )
 }
 
 pub async fn approved_parent(pool: &Pool, post_id: i64, parent_id: i64) -> Result<bool, AppError> {
@@ -116,6 +144,14 @@ pub async fn list_approved(pool: &Pool, post_id: i64) -> Result<Vec<Comment>, Ap
         )
         .collect();
     Ok(flatten_approved(comments))
+}
+
+pub async fn pending_count(pool: &Pool) -> Result<i64, AppError> {
+    Ok(
+        sqlx::query_scalar("SELECT COUNT(*) FROM comments WHERE status = 'pending'")
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
 pub async fn list_admin(pool: &Pool) -> Result<Vec<Comment>, AppError> {

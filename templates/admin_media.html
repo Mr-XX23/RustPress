@@ -6,54 +6,84 @@
       <h1>Media</h1>
       <p class="muted">Upload images up to 8 MiB, PDF or audio up to 16 MiB, and MP4 up to 32 MiB.</p>
     </div>
+    <form class="list-search" method="get" action="/admin/media">
+      <label class="visually-hidden" for="media-search-q">Search media</label>
+      <input id="media-search-q" type="search" name="q" value="{{ q }}" placeholder="Filter media…">
+      <button class="secondary" type="submit">Filter</button>
+    </form>
   </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <section class="panel" aria-labelledby="upload-heading">
-    <h2 id="upload-heading">Upload file</h2>
+  <section class="panel media-upload" aria-labelledby="upload-heading">
+    <h2 id="upload-heading">Add media</h2>
     <form method="post" action="/admin/media" enctype="multipart/form-data" aria-labelledby="upload-heading">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="field">
-        <label for="file">File <span aria-hidden="true">*</span></label>
-        <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,audio/mpeg,audio/wav,video/mp4" required aria-describedby="file-hint">
-        <p class="hint" id="file-hint">The file type is checked from the file bytes, not the name.</p>
-      </div>
-      <div class="field">
-        <label for="alt">Alt text</label>
-        <input id="alt" name="alt" maxlength="200" aria-describedby="alt-hint">
-        <p class="hint" id="alt-hint">Describe the file for people who cannot see or hear it.</p>
+      <div class="media-upload-grid">
+        <div class="field">
+          <label for="file">File <span aria-hidden="true">*</span></label>
+          <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,audio/mpeg,audio/wav,video/mp4" required aria-describedby="file-hint">
+          <p class="hint" id="file-hint">The file type is checked from the file bytes, not the name.</p>
+        </div>
+        <div class="field">
+          <label for="alt">Alt text</label>
+          <input id="alt" name="alt" maxlength="200" aria-describedby="alt-hint">
+          <p class="hint" id="alt-hint">Describe the file for people who cannot see or hear it.</p>
+        </div>
       </div>
       <p><button type="submit">Upload file</button></p>
     </form>
   </section>
   {% if items.is_empty() %}
   <div class="empty-state">
+    {% if !q.is_empty() %}
+    <h2>No matches</h2>
+    <p class="muted">No uploaded files match “{{ q }}”.</p>
+    {% else %}
     <h2>No uploads yet</h2>
     <p class="muted">Uploaded files appear here and can be inserted into a post.</p>
+    {% endif %}
   </div>
   {% else %}
   <ul class="media-grid" role="list">
     {% for item in items %}
-    <li class="media-card panel">
-      {% if item.is_image() %}
-      <img src="{{ item.preview_url() }}" alt="{{ item.alt }}" loading="lazy">
-      {% else %}
-      {% if item.is_audio() %}
-      <audio controls src="{{ item.url() }}"></audio>
-      {% else %}
-      {% if item.is_video() %}
-      <video controls src="{{ item.url() }}"></video>
-      {% endif %}
-      {% endif %}
-      {% endif %}
-      <p><strong>{{ item.original_name }}</strong></p>
+    <li class="media-card">
+      <div class="media-thumb">
+        {% if item.is_image() %}
+        <img src="{{ item.preview_url() }}" alt="{{ item.alt }}" loading="lazy">
+        {% else %}
+        {% if item.is_audio() %}
+        <audio controls src="{{ item.url() }}"></audio>
+        {% else %}
+        {% if item.is_video() %}
+        <video controls src="{{ item.url() }}"></video>
+        {% else %}
+        <p class="media-file">File</p>
+        {% endif %}
+        {% endif %}
+        {% endif %}
+      </div>
+      <p class="media-name">{{ item.original_name }}</p>
       <p class="muted">{{ item.mime }} · {{ item.bytes }} bytes</p>
-      {% if !item.alt.is_empty() %}
-      <p>Alt: {{ item.alt }}</p>
-      {% endif %}
       <p><code>{{ item.markdown() }}</code></p>
-      <p><a href="{{ item.url() }}">Open file</a></p>
+      <form class="media-edit-form" method="post" action="/admin/media/{{ item.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="visually-hidden" for="media-name-{{ item.id }}">Name</label>
+        <input id="media-name-{{ item.id }}" name="original_name" value="{{ item.original_name }}" maxlength="200" placeholder="File name">
+        <label class="visually-hidden" for="media-alt-{{ item.id }}">Alt text</label>
+        <input id="media-alt-{{ item.id }}" name="alt" value="{{ item.alt }}" maxlength="200" placeholder="Alt text">
+        <div class="row-actions">
+          <button class="secondary" type="submit">Save</button>
+          <a class="button button-secondary" href="{{ item.url() }}">Open</a>
+        </div>
+      </form>
+      <form method="post" action="/admin/media/{{ item.id }}/delete">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="danger media-delete-btn" type="submit">Delete<span class="visually-hidden"> {{ item.original_name }}</span></button>
+      </form>
     </li>
     {% endfor %}
   </ul>

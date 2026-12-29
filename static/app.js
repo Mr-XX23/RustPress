@@ -1,3 +1,92 @@
+const themeMeta = document.querySelector('meta[name="color-scheme"]');
+const themeButtons = document.querySelectorAll("[data-theme-toggle]");
+
+function currentTheme() {
+  return themeMeta?.content === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  if (!themeMeta) {
+    return;
+  }
+  themeMeta.content = theme;
+  try {
+    localStorage.setItem("rustpress-theme", theme);
+  } catch (error) {
+    // The theme still applies for this page when storage is blocked.
+  }
+  themeButtons.forEach((button) => {
+    const next = theme === "dark" ? "light" : "dark";
+    button.setAttribute("aria-label", next === "dark" ? "Switch to dark theme" : "Switch to light theme");
+    const label = button.querySelector("[data-theme-label]");
+    if (label) {
+      label.textContent = next === "dark" ? "Dark theme" : "Light theme";
+    }
+  });
+}
+
+if (themeMeta && themeButtons.length > 0) {
+  applyTheme(currentTheme());
+  themeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      applyTheme(currentTheme() === "dark" ? "light" : "dark");
+    });
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === "rustpress-theme") {
+      applyTheme(event.newValue === "dark" ? "dark" : "light");
+    }
+  });
+}
+
+const adminShell = document.querySelector(".admin-shell");
+const navToggle = document.querySelector("[data-nav-toggle]");
+const navBackdrop = document.querySelector("[data-nav-backdrop]");
+const adminNav = document.getElementById("admin-nav");
+const wideNav = window.matchMedia("(min-width: 56rem)");
+
+function setAdminNav(open) {
+  if (!(adminShell instanceof HTMLElement) || !(navToggle instanceof HTMLButtonElement)) {
+    return;
+  }
+  const next = open && !wideNav.matches;
+  adminShell.classList.toggle("nav-open", next);
+  navToggle.setAttribute("aria-expanded", next ? "true" : "false");
+  document.body.classList.toggle("nav-locked", next);
+  if (adminNav instanceof HTMLElement) {
+    adminNav.inert = !wideNav.matches && !next;
+  }
+  if (navBackdrop instanceof HTMLButtonElement) {
+    navBackdrop.tabIndex = next ? 0 : -1;
+  }
+}
+
+if (adminShell && navToggle) {
+  document.documentElement.classList.add("nav-ready");
+  setAdminNav(false);
+  navToggle.addEventListener("click", () => {
+    const open = navToggle.getAttribute("aria-expanded") !== "true";
+    setAdminNav(open);
+    if (open && adminNav instanceof HTMLElement) {
+      const first = adminNav.querySelector("a");
+      if (first instanceof HTMLElement) {
+        first.focus();
+      }
+    }
+  });
+  navBackdrop?.addEventListener("click", () => {
+    setAdminNav(false);
+    navToggle.focus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") {
+      setAdminNav(false);
+      navToggle.focus();
+    }
+  });
+  wideNav.addEventListener("change", () => setAdminNav(false));
+}
+
 document.querySelectorAll("[data-password-toggle]").forEach((button) => {
   button.addEventListener("click", () => {
     const input = document.getElementById(button.getAttribute("aria-controls"));

@@ -149,7 +149,7 @@ fn utc_ymd() -> String {
 async fn sticky_password_comments_and_permalinks_work() {
     let dir = temp_data_dir();
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "42");
     let app = router(state);
     let (cookie, csrf) = setup_login(&app).await;
 

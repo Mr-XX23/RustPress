@@ -6,6 +6,23 @@
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/theme.css">
   <title>{{ title }} · {{ site_title }}</title>
+  {% if chrome.noindex %}
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% if meta_description %}
+  <meta name="description" content="{{ meta_description }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  {% endif %}
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  {% if og_image %}
+  <meta property="og:image" content="{{ og_image }}">
+  <meta name="twitter:card" content="summary_large_image">
+  {% else %}
+  <meta name="twitter:card" content="summary">
+  {% endif %}
   <link rel="alternate" type="application/rss+xml" title="{{ site_title }} RSS" href="/feed">
 </head>
 <body class="public-body">
@@ -15,7 +32,10 @@
     <nav class="site-nav" aria-label="Primary">
       <ul role="list">
         {% for item in menu_items %}
-        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        <li{% if item.submenu_html %} class="has-submenu"{% endif %}>
+          <a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+          {{ item.submenu_html|safe }}
+        </li>
         {% endfor %}
       </ul>
     </nav>
@@ -32,6 +52,9 @@
     <article class="article">
       <p><a href="/">Back to home</a></p>
       <h1>{{ title }}</h1>
+      {% if author_login %}
+      <p class="muted">By <a href="/author/{{ author_login }}">{{ author_name }}</a></p>
+      {% endif %}
       {% if needs_password %}
       <p>This post is password protected.</p>
       {% if password_error %}
@@ -81,6 +104,15 @@
     {% endif %}
   </main>
   <footer class="site-footer">
+    {% if chrome.footer_menu %}
+    <nav class="footer-nav" aria-label="Footer">
+      <ul role="list">
+        {% for item in chrome.footer_menu %}
+        <li><a href="{{ item.href }}">{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
     <p>{{ chrome.published_with }} <a href="/feed">{{ chrome.rss }}</a></p>
   </footer>
 </body>

@@ -23,6 +23,12 @@ pub struct CsrfForm {
     csrf_token: String,
 }
 
+#[derive(Deserialize)]
+pub struct ReplyForm {
+    csrf_token: String,
+    body: String,
+}
+
 pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
     let Some(session) = current_session(&state, &headers).await? else {
         return Ok(see_other("/admin/login"));
@@ -64,5 +70,41 @@ pub async fn moderate(
         _ => return Ok(see_other("/admin/comments")),
     };
     comments::set_status(&state.pool, id, status).await?;
+    Ok(see_other("/admin/comments"))
+}
+
+pub async fn reply(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<ReplyForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !comments::can_moderate(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let Some(post_id) = comments::find_post_id(&state.pool, id).await? else {
+        return Ok(see_other("/admin/comments"));
+    };
+    let Some(account) = crate::users::find_account(&state.pool, session.user.id).await? else {
+        return Ok(see_other("/admin/comments"));
+    };
+    let author_name = if account.display_name.trim().is_empty() {
+        account.login
+    } else {
+        account.display_name
+    };
+    let _ = comments::submit_with_status(
+        &state.pool,
+        post_id,
+        Some(id),
+        &author_name,
+        &account.email,
+        &form.body,
+        "approved",
+    )
+    .await;
     Ok(see_other("/admin/comments"))
 }

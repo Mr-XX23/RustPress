@@ -1,0 +1,368 @@
+use askama::Template;
+use axum::extract::{Form, Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
+use serde::Deserialize;
+
+use crate::AppState;
+use crate::content;
+use crate::error::AppError;
+use crate::media;
+use crate::routes::{csrf_ok, current_session, forbidden, see_other};
+use crate::users;
+use crate::visual;
+
+#[derive(Template)]
+#[template(path = "admin_visual.html")]
+struct EditorTemplate {
+    title: String,
+    post_id: i64,
+    csrf_token: String,
+    back_href: String,
+    preview_href: String,
+    widgets: String,
+}
+
+#[derive(Template)]
+#[template(path = "admin_visual_library.html")]
+struct LibraryTemplate {
+    login: String,
+    csrf_token: String,
+    nav: &'static str,
+    enabled: bool,
+    starters: Vec<String>,
+    templates: Vec<(i64, String, String)>,
+    forms: Vec<(i64, String, String)>,
+}
+
+#[derive(Deserialize)]
+pub struct DocumentBody {
+    csrf_token: String,
+    document: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+pub struct TemplateBody {
+    csrf_token: String,
+    name: String,
+    kind: String,
+    document: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+pub struct CsrfForm {
+    csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub struct AssignForm {
+    csrf_token: String,
+    location: String,
+    template_id: String,
+}
+
+pub async fn editor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some((session, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !visual::enabled(&state.pool).await? {
+        return Ok(see_other(&format!(
+            "/admin/{}s/{}",
+            post.post_type, post.id
+        )));
+    }
+    let html = EditorTemplate {
+        title: post.title,
+        post_id: post.id,
+        csrf_token: session.csrf_token,
+        back_href: format!("/admin/{}s/{}", post.post_type, post.id),
+        preview_href: format!("/admin/visual/{}/preview", post.id),
+        widgets: rustpress_visual_editor::catalog_json(),
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html).into_response())
+}
+
+pub async fn get_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some((_, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    let document = visual::load_document(&state.pool, post.id)
+        .await?
+        .unwrap_or_else(rustpress_visual_editor::empty);
+    Ok(axum::Json(serde_json::json!({ "document": document })).into_response())
+}
+
+pub async fn save_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    axum::Json(body): axum::Json<DocumentBody>,
+) -> Result<Response, AppError> {
+    let Some((session, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !csrf_ok(&body.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let raw = body.document.to_string();
+    visual::save_document(&state.pool, post.id, &raw).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn preview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some((_, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    let rendered = visual::render_post(&state.pool, &post)
+        .await?
+        .unwrap_or_default();
+    let html = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Preview</title><link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"/admin/visual/{}/preview.css\"></head><body>{}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
+        post.id, rendered.html
+    );
+    Ok(Html(html).into_response())
+}
+
+pub async fn preview_css(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some((_, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    let css = visual::render_post(&state.pool, &post)
+        .await?
+        .map(|rendered| rendered.css)
+        .unwrap_or_default();
+    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response())
+}
+
+pub async fn public_css(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    if post.status != "published" {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    let css = visual::render_post(&state.pool, &post)
+        .await?
+        .map(|rendered| rendered.css)
+        .unwrap_or_default();
+    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response())
+}
+
+pub async fn theme_css(State(state): State<AppState>) -> Result<Response, AppError> {
+    let css = visual::theme_css(&state.pool).await?;
+    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response())
+}
+
+pub async fn media_json(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    let items: Vec<serde_json::Value> = media::list(&state.pool)
+        .await?
+        .into_iter()
+        .filter(|item| item.is_image())
+        .map(|item| {
+            serde_json::json!({
+                "url": item.url(),
+                "name": item.original_name,
+            })
+        })
+        .collect();
+    Ok(axum::Json(items).into_response())
+}
+
+pub async fn library(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    library_html(&state, &session).await
+}
+
+pub async fn save_template(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<TemplateBody>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::can_write_posts(&session.user) || !csrf_ok(&body.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::save_template(
+        &state.pool,
+        &body.name,
+        &body.kind,
+        &body.document.to_string(),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn install_starters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    for (name, kind, document) in rustpress_visual_editor::starter_templates() {
+        visual::save_template(&state.pool, name, kind, document).await?;
+    }
+    Ok(see_other("/admin/visual"))
+}
+
+pub async fn assign(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AssignForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let template_id = form
+        .template_id
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| AppError::Invalid("Enter a template id.".into()))?;
+    visual::assign(&state.pool, &form.location, template_id).await?;
+    Ok(see_other("/admin/visual"))
+}
+
+pub async fn submit_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<Vec<(String, String)>>,
+) -> Result<Response, AppError> {
+    if !visual::enabled(&state.pool).await? {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    let key = crate::routes::operate::client_key(&headers);
+    if !state.limits.allow(
+        "visual-form",
+        &key,
+        crate::limits::COMMENT_MAX,
+        crate::limits::WINDOW,
+    ) {
+        return Ok(crate::routes::operate::too_many());
+    }
+    let post_id = form
+        .iter()
+        .find(|(name, _)| name == "post_id")
+        .and_then(|(_, value)| value.parse::<i64>().ok())
+        .unwrap_or(0);
+    let payload = form
+        .iter()
+        .filter(|(name, _)| name != "post_id" && name != "element_id")
+        .map(|(name, value)| format!("{name}: {value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    visual::save_form(&state.pool, post_id, &payload).await?;
+    Ok(Html("<!DOCTYPE html><html lang=\"en\"><body><p>Thanks. The form was sent.</p><p><a href=\"/\">Back</a></p></body></html>".to_string()).into_response())
+}
+
+pub async fn editor_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        rustpress_visual_editor::EDITOR_CSS,
+    )
+}
+
+pub async fn editor_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        rustpress_visual_editor::EDITOR_JS,
+    )
+}
+
+pub async fn public_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        rustpress_visual_editor::PUBLIC_JS,
+    )
+}
+
+pub async fn public_asset_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        rustpress_visual_editor::PUBLIC_CSS,
+    )
+}
+
+async fn library_html(state: &AppState, session: &users::Session) -> Result<Response, AppError> {
+    let html = LibraryTemplate {
+        login: session.user.login.clone(),
+        csrf_token: session.csrf_token.clone(),
+        nav: "visual",
+        enabled: visual::enabled(&state.pool).await?,
+        starters: rustpress_visual_editor::starter_templates()
+            .into_iter()
+            .map(|(name, kind, _)| format!("{name} ({kind})"))
+            .collect(),
+        templates: visual::list_templates(&state.pool).await?,
+        forms: visual::list_forms(&state.pool).await?,
+    }
+    .render()
+    .map_err(|e| AppError::Template(e.to_string()))?;
+    Ok(Html(html).into_response())
+}
+
+async fn editable(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: i64,
+) -> Result<Option<(users::Session, content::Post)>, AppError> {
+    let Some(session) = current_session(state, headers).await? else {
+        return Ok(None);
+    };
+    let Some(post) = content::find_by_id(&state.pool, id).await? else {
+        return Ok(None);
+    };
+    if !users::can_write_posts(&session.user) || !content::can_edit(&session.user, post.author_id) {
+        return Ok(None);
+    }
+    if post.post_type == "page" && !users::can_manage_pages(&session.user) {
+        return Ok(None);
+    }
+    Ok(Some((session, post)))
+}

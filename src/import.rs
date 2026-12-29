@@ -206,6 +206,7 @@ pub async fn import_wxr(
                 title: &title,
                 slug_input: &slug,
                 body_markdown: &body,
+                excerpt_input: "",
                 status,
                 scheduled_at: "",
                 categories: &categories,

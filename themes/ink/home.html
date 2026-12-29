@@ -6,6 +6,18 @@
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/theme.css">
   <title>{{ site_title }}</title>
+  {% if chrome.noindex %}
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% if meta_description %}
+  <meta name="description" content="{{ meta_description }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  {% endif %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ site_title }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary">
   <link rel="alternate" type="application/rss+xml" title="{{ site_title }} RSS" href="/feed">
 </head>
 <body class="public-body">
@@ -15,7 +27,10 @@
     <nav class="site-nav" aria-label="Primary">
       <ul role="list">
         {% for item in menu_items %}
-        <li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        <li{% if item.submenu_html %} class="has-submenu"{% endif %}>
+          <a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+          {{ item.submenu_html|safe }}
+        </li>
         {% endfor %}
       </ul>
     </nav>
@@ -44,6 +59,13 @@
       </article>
       {% endfor %}
     </div>
+    {% if total_pages > 1 %}
+    <nav class="pagination" aria-label="Pagination">
+      {% if prev_href %}<a class="button button-secondary" href="{{ prev_href }}">Previous</a>{% endif %}
+      <span class="muted">Page {{ page }} of {{ total_pages }}</span>
+      {% if next_href %}<a class="button button-secondary" href="{{ next_href }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
     {% else %}
     <div class="empty-state">
       <h2>No posts yet</h2>
@@ -52,6 +74,15 @@
     {% endif %}
   </main>
   <footer class="site-footer">
+    {% if chrome.footer_menu %}
+    <nav class="footer-nav" aria-label="Footer">
+      <ul role="list">
+        {% for item in chrome.footer_menu %}
+        <li><a href="{{ item.href }}">{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
     {% if chrome.widget %}
     <p>{{ chrome.widget }}</p>
     {% endif %}

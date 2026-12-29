@@ -25,6 +25,7 @@ pub mod themes;
 pub mod totp;
 pub mod types;
 pub mod users;
+pub mod visual;
 
 use std::path::PathBuf;
 
@@ -72,6 +73,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::operate::health))
         .route("/", get(routes::public::index))
+        .route("/page/{page}", get(routes::public::index_page))
         .route(
             "/api/v1/posts",
             get(routes::api::posts).post(routes::api::create_post),
@@ -88,39 +90,164 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/pages/{id}",
             axum::routing::put(routes::api::update_page),
         )
+        .route("/wp-json", get(routes::wp::root))
+        .route("/wp-json/wp/v2", get(routes::wp::v2_index))
         .route(
             "/wp-json/wp/v2/posts",
             get(routes::wp::posts).post(routes::wp::create_post),
         )
-        .route("/wp-json/wp/v2/posts/{id}", get(routes::wp::post))
-        .route("/wp-json/wp/v2/pages", get(routes::wp::pages))
-        .route("/wp-json/wp/v2/pages/{id}", get(routes::wp::page))
-        .route("/wp-json/wp/v2/media", get(routes::wp::media))
-        .route("/wp-json/wp/v2/media/{id}", get(routes::wp::media_item))
-        .route("/wp-json/wp/v2/categories", get(routes::wp::categories))
-        .route("/wp-json/wp/v2/categories/{id}", get(routes::wp::category))
-        .route("/wp-json/wp/v2/tags", get(routes::wp::tags))
-        .route("/wp-json/wp/v2/tags/{id}", get(routes::wp::tag))
+        .route(
+            "/wp-json/wp/v2/posts/{id}",
+            get(routes::wp::post)
+                .post(routes::wp::update_post)
+                .put(routes::wp::update_post)
+                .patch(routes::wp::update_post)
+                .delete(routes::wp::delete_post),
+        )
+        .route(
+            "/wp-json/wp/v2/pages",
+            get(routes::wp::pages).post(routes::wp::create_page),
+        )
+        .route(
+            "/wp-json/wp/v2/pages/{id}",
+            get(routes::wp::page)
+                .post(routes::wp::update_page)
+                .put(routes::wp::update_page)
+                .patch(routes::wp::update_page)
+                .delete(routes::wp::delete_page),
+        )
+        .route(
+            "/wp-json/wp/v2/media",
+            get(routes::wp::media).post(routes::wp::upload_media),
+        )
+        .route(
+            "/wp-json/wp/v2/media/{id}",
+            get(routes::wp::media_item)
+                .post(routes::wp::update_media)
+                .put(routes::wp::update_media)
+                .delete(routes::wp::delete_media),
+        )
+        .route(
+            "/wp-json/wp/v2/categories",
+            get(routes::wp::categories).post(routes::wp::create_category),
+        )
+        .route(
+            "/wp-json/wp/v2/categories/{id}",
+            get(routes::wp::category)
+                .post(routes::wp::update_category)
+                .put(routes::wp::update_category)
+                .delete(routes::wp::delete_category),
+        )
+        .route(
+            "/wp-json/wp/v2/tags",
+            get(routes::wp::tags).post(routes::wp::create_tag),
+        )
+        .route(
+            "/wp-json/wp/v2/tags/{id}",
+            get(routes::wp::tag)
+                .post(routes::wp::update_tag)
+                .put(routes::wp::update_tag)
+                .delete(routes::wp::delete_tag),
+        )
+        .route(
+            "/wp-json/wp/v2/comments",
+            get(routes::wp::list_comments).post(routes::wp::create_comment),
+        )
+        .route(
+            "/wp-json/wp/v2/comments/{id}",
+            post(routes::wp::update_comment)
+                .put(routes::wp::update_comment)
+                .delete(routes::wp::delete_comment),
+        )
+        .route("/wp-json/wp/v2/users", get(routes::wp::list_users))
+        .route("/wp-json/wp/v2/users/me", get(routes::wp::user_me))
+        .route("/wp-json/wp/v2/users/{id}", get(routes::wp::show_user))
+        .route("/wp-json/wp/v2/types", get(routes::wp::wp_types))
+        .route("/wp-json/wp/v2/taxonomies", get(routes::wp::wp_taxonomies))
+        .route(
+            "/wp-json/wp/v2/settings",
+            get(routes::wp::get_settings).post(routes::wp::update_settings),
+        )
+        .route("/wp-json/wp/v2/search", get(routes::wp::search))
+        .route("/robots.txt", get(routes::discover::robots))
         .route("/sitemap.xml", get(routes::discover::sitemap))
         .route("/oembed", get(routes::discover::oembed))
         .route("/search", get(routes::public::search))
         .route("/feed", get(routes::public::feed))
+        .route("/author/{login}", get(routes::public::author))
+        .route(
+            "/author/{login}/page/{page}",
+            get(routes::public::author_page),
+        )
         .route("/category/{slug}", get(routes::public::category))
+        .route(
+            "/category/{slug}/page/{page}",
+            get(routes::public::category_page),
+        )
         .route("/category/{slug}/feed", get(routes::public::category_feed))
         .route("/tag/{slug}", get(routes::public::tag))
+        .route("/tag/{slug}/page/{page}", get(routes::public::tag_page))
         .route("/tag/{slug}/feed", get(routes::public::tag_feed))
         .route("/static/app.css", get(assets::css))
         .route("/static/app.js", get(assets::js))
+        .route("/static/theme.js", get(assets::theme_js))
+        .route("/static/fonts/plus-jakarta.ttf", get(assets::font))
+        .route("/static/admin.css", get(assets::admin_css))
+        .route("/static/admin.js", get(assets::admin_js))
+        .route(
+            "/static/visual-editor.css",
+            get(routes::visual::public_asset_css),
+        )
+        .route("/static/visual-editor.js", get(routes::visual::public_js))
+        .route(
+            "/static/visual-editor-admin.css",
+            get(routes::visual::editor_css),
+        )
+        .route(
+            "/static/visual-editor-admin.js",
+            get(routes::visual::editor_js),
+        )
         .route("/theme.css", get(routes::themes::css))
+        .route("/visual/theme.css", get(routes::visual::theme_css))
+        .route("/visual/posts/{id}/css", get(routes::visual::public_css))
+        .route("/visual/forms", post(routes::visual::submit_form))
+        .route("/admin/visual", get(routes::visual::library))
+        .route("/admin/visual/media", get(routes::visual::media_json))
+        .route(
+            "/admin/visual/templates",
+            post(routes::visual::save_template),
+        )
+        .route(
+            "/admin/visual/starters",
+            post(routes::visual::install_starters),
+        )
+        .route("/admin/visual/assign", post(routes::visual::assign))
+        .route("/admin/visual/{id}", get(routes::visual::editor))
+        .route(
+            "/admin/visual/{id}/document",
+            get(routes::visual::get_document).post(routes::visual::save_document),
+        )
+        .route("/admin/visual/{id}/preview", get(routes::visual::preview))
+        .route(
+            "/admin/visual/{id}/preview.css",
+            get(routes::visual::preview_css),
+        )
         .route("/uploads/{*path}", get(routes::public::uploads))
         .route(
             "/admin/media",
             get(routes::media::library).post(routes::media::upload),
         )
+        .route("/admin/media/{id}", post(routes::media::update))
+        .route("/admin/media/{id}/delete", post(routes::media::delete_item))
         .route(
             "/setup",
             get(routes::setup::get_setup).post(routes::setup::post_setup),
         )
+        .route(
+            "/register",
+            get(routes::accounts::get_register).post(routes::accounts::post_register),
+        )
+        .route("/register/verify", get(routes::accounts::verify_register))
         .route(
             "/admin/login",
             get(routes::admin::get_login).post(routes::admin::post_login),
@@ -151,9 +278,36 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/posts/{id}/trash", post(routes::posts::trash_post))
         .route(
+            "/admin/posts/{id}/untrash",
+            post(routes::posts::untrash_post),
+        )
+        .route("/admin/posts/{id}/delete", post(routes::posts::delete_post))
+        .route(
+            "/admin/posts/{id}/preview",
+            get(routes::posts::preview_post),
+        )
+        .route(
             "/admin/posts/{id}/revisions/{revision_id}/restore",
             post(routes::posts::restore_post),
         )
+        .route(
+            "/admin/categories",
+            get(routes::terms::list_categories).post(routes::terms::create_category),
+        )
+        .route(
+            "/admin/categories/{id}",
+            post(routes::terms::update_category),
+        )
+        .route(
+            "/admin/categories/{id}/delete",
+            post(routes::terms::delete_category),
+        )
+        .route(
+            "/admin/tags",
+            get(routes::terms::list_tags).post(routes::terms::create_tag),
+        )
+        .route("/admin/tags/{id}", post(routes::terms::update_tag))
+        .route("/admin/tags/{id}/delete", post(routes::terms::delete_tag))
         .route(
             "/admin/pages",
             get(routes::posts::list_pages).post(routes::posts::create_page),
@@ -166,13 +320,27 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/pages/{id}/trash", post(routes::posts::trash_page))
         .route(
+            "/admin/pages/{id}/untrash",
+            post(routes::posts::untrash_page),
+        )
+        .route("/admin/pages/{id}/delete", post(routes::posts::delete_page))
+        .route(
+            "/admin/pages/{id}/preview",
+            get(routes::posts::preview_page),
+        )
+        .route(
             "/admin/pages/{id}/revisions/{revision_id}/restore",
             post(routes::posts::restore_page),
         )
         .route("/admin/comments", get(routes::comments::list))
+        .route("/admin/comments/{id}/reply", post(routes::comments::reply))
         .route(
             "/admin/comments/{id}/{action}",
             post(routes::comments::moderate),
+        )
+        .route(
+            "/admin/profile",
+            get(routes::accounts::get_profile).post(routes::accounts::post_profile),
         )
         .route(
             "/admin/users",
@@ -215,6 +383,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::themes::get_themes).post(routes::themes::post_themes),
         )
         .route(
+            "/admin/themes/customize",
+            post(routes::themes::post_customizer),
+        )
+        .route(
             "/admin/passwords",
             get(routes::passwords::index).post(routes::passwords::create),
         )
@@ -241,6 +413,10 @@ pub fn router(state: AppState) -> Router {
             post(routes::plugins::disable),
         )
         .route(
+            "/admin/plugins/{id}/delete",
+            post(routes::plugins::delete_plugin),
+        )
+        .route(
             "/admin/security",
             get(routes::security::index).post(routes::security::begin_setup),
         )
@@ -258,6 +434,12 @@ pub fn router(state: AppState) -> Router {
             "/{year}/{month}/{day}/{slug}",
             get(routes::public::by_date).post(routes::public::unlock_date),
         )
+        .route(
+            "/{year}/{month}/page/{page}",
+            get(routes::public::date_year_month_page),
+        )
+        .route("/{year}/{month}", get(routes::public::date_year_month))
+        .route("/{slug}/page/{page}", get(routes::public::by_slug_page))
         .route(
             "/{slug}",
             get(routes::public::by_slug).post(routes::public::unlock_slug),

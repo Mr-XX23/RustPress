@@ -13,6 +13,24 @@ pub struct EmbedQuery {
     url: Option<String>,
 }
 
+pub async fn robots(State(state): State<AppState>) -> Result<Response, AppError> {
+    let reading = settings::reading(&state.pool).await?;
+    let body = if reading.discourage_search_engines {
+        "User-agent: *\nDisallow: /\n".to_string()
+    } else {
+        format!(
+            "User-agent: *\nDisallow: /admin/\nSitemap: {}\n",
+            absolute(&state.public_url, "/sitemap.xml")
+        )
+    };
+    Ok((
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        body,
+    )
+        .into_response())
+}
+
 pub async fn sitemap(State(state): State<AppState>) -> Result<Response, AppError> {
     let style = settings::permalink_style(&state.pool).await?;
     let mut xml = String::from(

@@ -162,7 +162,7 @@ fn numbered_ids(html: &str, prefix: &str) -> Vec<String> {
 async fn featured_image_and_page_tree_work() {
     let dir = temp_data_dir();
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "42");
     let app = router(state);
     let (cookie, csrf) = setup_login(&app).await;
 

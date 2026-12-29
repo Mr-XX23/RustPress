@@ -4,7 +4,7 @@
   <div class="page-head">
     <div>
       <h1>Themes</h1>
-      <p class="muted">The active theme restyles the public site. Admin screens stay the same.</p>
+      <p class="muted">Switch the active public theme or customize colors, typography, layout width, and custom CSS.</p>
     </div>
   </div>
   {% if saved %}
@@ -14,13 +14,69 @@
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
   <form class="panel" method="post" action="/admin/themes">
+    <h2>Installed themes</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <fieldset class="choice-list">
-      <legend>Active theme</legend>
+      <legend class="visually-hidden">Active theme</legend>
       {% for theme in themes %}
-      <label><input type="radio" name="theme" value="{{ theme.slug }}"{% if theme.active %} checked{% endif %}> {{ theme.slug }}</label>
+      <label>
+        <input type="radio" name="theme" value="{{ theme.slug }}"{% if theme.active %} checked{% endif %}>
+        <span>
+          <strong>{{ theme.name }}</strong>
+          <code>{{ theme.slug }}</code>
+          <span class="badge">v{{ theme.version }}</span>
+          {% if !theme.parent.is_empty() %}<span class="muted">· child of {{ theme.parent }}</span>{% endif %}
+          {% if !theme.author.is_empty() %}<span class="muted">· by {{ theme.author }}</span>{% endif %}
+          {% if !theme.description.is_empty() %}<br><span class="hint">{{ theme.description }}</span>{% endif %}
+        </span>
+      </label>
       {% endfor %}
     </fieldset>
     <p><button type="submit">Save theme</button></p>
+  </form>
+  <form class="panel" method="post" action="/admin/themes/customize">
+    <h2>Theme Customizer</h2>
+    <p class="muted">Overrides apply live on <code>/theme.css</code> across the active theme. Leave color fields blank to inherit the theme defaults.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="media-upload-grid">
+      <div class="field">
+        <label for="accent_color">Accent color (#RRGGBB)</label>
+        <input id="accent_color" name="accent_color" value="{{ customizer.accent_color }}" placeholder="#3b6cf4" maxlength="7">
+      </div>
+      <div class="field">
+        <label for="bg_color">Background color (#RRGGBB)</label>
+        <input id="bg_color" name="bg_color" value="{{ customizer.bg_color }}" placeholder="#ffffff" maxlength="7">
+      </div>
+      <div class="field">
+        <label for="text_color">Text color (#RRGGBB)</label>
+        <input id="text_color" name="text_color" value="{{ customizer.text_color }}" placeholder="#172033" maxlength="7">
+      </div>
+      <div class="field">
+        <label for="font_family">Font family</label>
+        <select id="font_family" name="font_family">
+          <option value=""{% if customizer.font_family.is_empty() %} selected{% endif %}>Theme default</option>
+          <option value="sans"{% if customizer.font_family == "sans" %} selected{% endif %}>Plus Jakarta Sans</option>
+          <option value="serif"{% if customizer.font_family == "serif" %} selected{% endif %}>Editorial Serif</option>
+          <option value="mono"{% if customizer.font_family == "mono" %} selected{% endif %}>Monospace</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="max_width">Content max width</label>
+        <select id="max_width" name="max_width">
+          <option value=""{% if customizer.max_width.is_empty() %} selected{% endif %}>Theme default</option>
+          <option value="60rem"{% if customizer.max_width == "60rem" %} selected{% endif %}>Compact (60rem)</option>
+          <option value="72rem"{% if customizer.max_width == "72rem" %} selected{% endif %}>Standard (72rem)</option>
+          <option value="84rem"{% if customizer.max_width == "84rem" %} selected{% endif %}>Wide (84rem)</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="custom_css">Additional CSS</label>
+      <textarea id="custom_css" name="custom_css" rows="6" placeholder=".site-header { border-bottom: 1px solid #e2e8f0; }">{{ customizer.custom_css }}</textarea>
+    </div>
+    <div class="row-actions">
+      <button type="submit">Save customizer</button>
+      <button class="secondary" type="submit" name="reset" value="1">Reset to defaults</button>
+    </div>
   </form>
 {% endblock %}

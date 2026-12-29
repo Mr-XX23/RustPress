@@ -1,21 +1,120 @@
 {% extends "admin_base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-  <div class="page-head">
+  <script type="application/json" id="dashboard-data">{{ dashboard_json|safe }}</script>
+  <div id="dashboard-root">
+  <div class="dash-hero">
     <div>
-      <h1>Dashboard</h1>
-      <p class="muted">Write, publish, and keep the public site current.</p>
+      <p class="eyebrow">Dashboard</p>
+      <h1>Hello {{ login }}</h1>
+      <p class="muted">Pick up a draft, review a comment, or start something new.</p>
     </div>
-    <a class="button" href="/admin/posts/new">New post</a>
+    <div class="head-actions">
+      <a class="button button-secondary" href="/admin/pages/new">New page</a>
+      <a class="button" href="/admin/posts/new">New post</a>
+    </div>
   </div>
-  <section class="stats" aria-label="Site counts">
-    <article class="stat"><span class="muted">Posts</span><strong>{{ post_count }}</strong></article>
-    <article class="stat"><span class="muted">Pages</span><strong>{{ page_count }}</strong></article>
-    <article class="stat"><span class="muted">Published</span><strong>{{ published_count }}</strong></article>
-    <article class="stat"><span class="muted">Drafts</span><strong>{{ draft_count }}</strong></article>
-  </section>
-  <section class="panel">
-    <h2>Quick links</h2>
-    <p><a href="/admin/posts">Manage posts</a> · <a href="/admin/pages">Manage pages</a> · <a href="/admin/media">Media library</a> · <a href="/admin/comments">Comments</a> · <a href="/admin/users">Users</a> · <a href="/admin/menus">Menus</a> · <a href="/admin/settings">Settings</a> · <a href="/">Open public site</a></p>
-  </section>
+  <ul class="stat-cards" role="list">
+    <li>
+      <a class="stat-card" href="/admin/posts?status=draft">
+        <span class="stat-visual" aria-hidden="true">
+          <svg viewBox="0 0 120 48"><rect x="18" y="10" width="84" height="8" rx="4"/><rect x="18" y="22" width="62" height="8" rx="4"/><rect x="18" y="34" width="40" height="8" rx="4"/></svg>
+          <strong>{{ draft_count }}</strong>
+        </span>
+        <span class="stat-copy"><strong>Drafts</strong><span>Waiting to finish</span></span>
+      </a>
+    </li>
+    <li>
+      <a class="stat-card" href="/admin/comments">
+        <span class="stat-visual" aria-hidden="true">
+          <svg viewBox="0 0 120 48"><rect x="16" y="8" width="70" height="22" rx="8"/><rect x="34" y="26" width="70" height="16" rx="8"/></svg>
+          <strong>{{ pending_comments }}</strong>
+        </span>
+        <span class="stat-copy"><strong>Comments</strong><span>Waiting for review</span></span>
+      </a>
+    </li>
+    <li>
+      <a class="stat-card" href="/admin/posts">
+        <span class="stat-visual" aria-hidden="true">
+          <svg viewBox="0 0 120 48"><rect x="14" y="8" width="28" height="32" rx="6"/><rect x="48" y="8" width="28" height="32" rx="6"/><rect x="82" y="8" width="24" height="32" rx="6"/></svg>
+          <strong>{{ post_count }}</strong>
+        </span>
+        <span class="stat-copy"><strong>Posts</strong><span>Except trash</span></span>
+      </a>
+    </li>
+    <li>
+      <a class="stat-card" href="/admin/pages">
+        <span class="stat-visual" aria-hidden="true">
+          <svg viewBox="0 0 120 48"><rect x="28" y="6" width="44" height="36" rx="6"/><rect x="48" y="12" width="44" height="30" rx="6"/></svg>
+          <strong>{{ page_count }}</strong>
+        </span>
+        <span class="stat-copy"><strong>Pages</strong><span>Site pages</span></span>
+      </a>
+    </li>
+    <li>
+      <a class="stat-card" href="/admin/posts?status=published">
+        <span class="stat-visual" aria-hidden="true">
+          <svg viewBox="0 0 120 48"><rect x="16" y="28" width="16" height="12" rx="3"/><rect x="40" y="18" width="16" height="22" rx="3"/><rect x="64" y="12" width="16" height="28" rx="3"/><rect x="88" y="8" width="16" height="32" rx="3"/></svg>
+          <strong>{{ published_count }}</strong>
+        </span>
+        <span class="stat-copy"><strong>Published</strong><span>Live on the site</span></span>
+      </a>
+    </li>
+  </ul>
+  <div class="dash-board">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Create</h2>
+      </div>
+      <ul class="create-grid" role="list">
+        <li>
+          <a href="/admin/posts/new">
+            <span class="create-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v2H5V4zm0 5h14v2H5V9zm0 5h9v2H5v-2zm0 5h9v2H5v-2z"/></svg></span>
+            <strong>Post</strong>
+            <span>Write and publish</span>
+          </a>
+        </li>
+        <li>
+          <a href="/admin/pages/new">
+            <span class="create-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6V3zm8 1.5V9h4.5L14 4.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2z"/></svg></span>
+            <strong>Page</strong>
+            <span>Add a site page</span>
+          </a>
+        </li>
+        <li>
+          <a href="/admin/media">
+            <span class="create-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 2v8.2l3.2-3.2 2.3 2.3L15 11l3 3V7H6zm3.2 2.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/></svg></span>
+            <strong>Media</strong>
+            <span>Upload a file</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recent activity</h2>
+        <a href="/admin/posts">All posts</a>
+      </div>
+      {% if recent.is_empty() %}
+      <div class="empty-state dash-empty">
+        <h3>Nothing here yet</h3>
+        <p class="muted">Create a post and it will show up here.</p>
+        <p><a class="button" href="/admin/posts/new">New post</a></p>
+      </div>
+      {% else %}
+      <ul class="recent-list" role="list">
+        {% for item in recent %}
+        <li>
+          <a class="recent-title" href="{{ item.href }}">{{ item.title }}</a>
+          <span class="recent-meta">
+            <span>{{ item.kind }}</span>
+            <span class="badge {{ item.status }}">{{ item.status }}</span>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+  </div>
+  </div>
 {% endblock %}

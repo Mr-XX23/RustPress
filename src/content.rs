@@ -5,8 +5,8 @@ use crate::error::AppError;
 use crate::users::User;
 
 const RESERVED_SLUGS: &[&str] = &[
-    "admin", "setup", "search", "category", "tag", "feed", "uploads", "static", "post", "wp-json",
-    "sitemap", "oembed",
+    "admin", "setup", "register", "search", "category", "tag", "author", "page", "feed", "uploads",
+    "static", "post", "wp-json", "sitemap", "oembed", "visual", "robots",
 ];
 
 #[derive(Clone, Debug)]
@@ -72,6 +72,13 @@ pub struct DashboardCounts {
     pub drafts: i64,
 }
 
+pub struct DashboardItem {
+    pub title: String,
+    pub status: String,
+    pub kind: String,
+    pub href: String,
+}
+
 pub async fn dashboard_counts(pool: &Pool) -> Result<DashboardCounts, AppError> {
     Ok(DashboardCounts {
         posts: sqlx::query_scalar(
@@ -91,6 +98,57 @@ pub async fn dashboard_counts(pool: &Pool) -> Result<DashboardCounts, AppError> 
             .fetch_one(pool)
             .await?,
     })
+}
+
+pub async fn dashboard_recent(
+    pool: &Pool,
+    author_id: Option<i64>,
+    include_pages: bool,
+) -> Result<Vec<DashboardItem>, AppError> {
+    let rows = if let Some(author_id) = author_id {
+        sqlx::query_as::<_, (i64, String, String, String)>(
+            "SELECT id, post_type, status, title FROM posts
+             WHERE status != 'trash' AND author_id = $1
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 8",
+        )
+        .bind(author_id)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as::<_, (i64, String, String, String)>(
+            "SELECT id, post_type, status, title FROM posts
+             WHERE status != 'trash'
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 8",
+        )
+        .fetch_all(pool)
+        .await?
+    };
+
+    let mut items = Vec::new();
+    for (id, post_type, status, title) in rows {
+        if post_type == "page" && !include_pages {
+            continue;
+        }
+        let (kind, href) = match post_type.as_str() {
+            "page" => ("Page".to_string(), format!("/admin/pages/{id}")),
+            "post" => ("Post".to_string(), format!("/admin/posts/{id}")),
+            other => (other.to_string(), format!("/admin/types/{other}/{id}")),
+        };
+        let title = if title.trim().is_empty() {
+            "Untitled".to_string()
+        } else {
+            title
+        };
+        items.push(DashboardItem {
+            title,
+            status,
+            kind,
+            href,
+        });
+    }
+    Ok(items)
 }
 
 pub async fn list_admin(
@@ -121,15 +179,33 @@ pub async fn list_admin(
     Ok(rows.into_iter().map(row_to_post).collect())
 }
 
+pub async fn count_published_posts(pool: &Pool) -> Result<i64, AppError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM posts WHERE post_type = 'post' AND status = 'published'",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
 pub async fn list_published_posts(pool: &Pool, limit: i64) -> Result<Vec<Post>, AppError> {
+    list_published_posts_page(pool, limit, 0).await
+}
+
+pub async fn list_published_posts_page(
+    pool: &Pool,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Post>, AppError> {
     let rows = sqlx::query_as::<_, PostRow>(
         "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
          FROM posts
          WHERE post_type = 'post' AND status = 'published'
          ORDER BY sticky DESC, published_at DESC
-         LIMIT $1",
+         LIMIT $1 OFFSET $2",
     )
     .bind(limit)
+    .bind(offset)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(row_to_post).collect())
@@ -204,6 +280,7 @@ pub struct SaveInput<'a> {
     pub title: &'a str,
     pub slug_input: &'a str,
     pub body_markdown: &'a str,
+    pub excerpt_input: &'a str,
     pub status: &'a str,
     pub scheduled_at: &'a str,
     pub categories: &'a str,
@@ -228,6 +305,7 @@ pub async fn save(
         title,
         slug_input,
         body_markdown,
+        excerpt_input,
         status,
         scheduled_at: scheduled_input,
         categories,
@@ -277,7 +355,11 @@ pub async fn save(
     slug = unique_slug(pool, post_type, &slug, existing_id).await?;
 
     let now = auth::now_rfc3339()?;
-    let excerpt = excerpt_from(body_markdown);
+    let excerpt = if excerpt_input.trim().is_empty() {
+        excerpt_from(body_markdown)
+    } else {
+        excerpt_input.trim().chars().take(500).collect()
+    };
     let published_at = if status == "published" {
         Some(now.clone())
     } else {
@@ -308,7 +390,7 @@ pub async fn save(
             "UPDATE posts SET title = $1, slug = $2, body_markdown = $3, excerpt = $4, status = $5,
              published_at = $6, scheduled_at = $7, updated_at = $8, featured_media_id = $9,
              parent_id = $10, menu_order = $11, sticky = $12, comments_open = $13,
-             password_hash = $14 WHERE id = $15",
+             password_hash = $14, status_before_trash = NULL WHERE id = $15",
         )
         .bind(title.trim())
         .bind(&slug)
@@ -330,7 +412,21 @@ pub async fn save(
         sync_terms(pool, id, post_type, categories, tags).await?;
         if status == "published" {
             crate::hooks::fire(crate::hooks::Event::Publish);
-            crate::plugins::run_event(pool, data_dir, crate::hooks::Event::Publish).await?;
+            let payload = serde_json::json!({
+                "event": "publish",
+                "id": id,
+                "post_type": post_type,
+                "slug": slug,
+                "title": title.trim(),
+            })
+            .to_string();
+            crate::plugins::run_event_with_payload(
+                pool,
+                data_dir,
+                crate::hooks::Event::Publish,
+                &payload,
+            )
+            .await?;
         }
         Ok(id)
     } else {
@@ -362,7 +458,21 @@ pub async fn save(
         sync_terms(pool, id, post_type, categories, tags).await?;
         if status == "published" {
             crate::hooks::fire(crate::hooks::Event::Publish);
-            crate::plugins::run_event(pool, data_dir, crate::hooks::Event::Publish).await?;
+            let payload = serde_json::json!({
+                "event": "publish",
+                "id": id,
+                "post_type": post_type,
+                "slug": slug,
+                "title": title.trim(),
+            })
+            .to_string();
+            crate::plugins::run_event_with_payload(
+                pool,
+                data_dir,
+                crate::hooks::Event::Publish,
+                &payload,
+            )
+            .await?;
         }
         Ok(id)
     }
@@ -497,6 +607,93 @@ pub async fn set_status(pool: &Pool, id: i64, status: &str) -> Result<(), AppErr
     Ok(())
 }
 
+pub async fn move_to_trash(pool: &Pool, id: i64) -> Result<(), AppError> {
+    let now = auth::now_rfc3339()?;
+    sqlx::query(
+        "UPDATE posts SET
+            status_before_trash = CASE WHEN status = 'trash' THEN status_before_trash ELSE status END,
+            status = 'trash',
+            updated_at = $1
+         WHERE id = $2 AND status != 'trash'",
+    )
+    .bind(now)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn restore_from_trash(pool: &Pool, id: i64) -> Result<(), AppError> {
+    let Some(post) = find_by_id(pool, id).await? else {
+        return Ok(());
+    };
+    if post.status != "trash" {
+        return Ok(());
+    }
+    let previous: Option<String> =
+        sqlx::query_scalar("SELECT status_before_trash FROM posts WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
+    let status = match previous.as_deref() {
+        Some("draft" | "pending" | "published" | "private" | "scheduled") => previous.unwrap(),
+        _ => "draft".into(),
+    };
+    let slug = unique_slug(pool, &post.post_type, &post.slug, Some(id)).await?;
+    let now = auth::now_rfc3339()?;
+    let published_at = if status == "published" {
+        current_published_at(pool, id).await?.or(Some(now.clone()))
+    } else {
+        None
+    };
+    sqlx::query(
+        "UPDATE posts SET status = $1, slug = $2, published_at = $3, status_before_trash = NULL, updated_at = $4
+         WHERE id = $5 AND status = 'trash'",
+    )
+    .bind(&status)
+    .bind(&slug)
+    .bind(published_at)
+    .bind(&now)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_permanently(pool: &Pool, id: i64) -> Result<bool, AppError> {
+    let Some(post) = find_by_id(pool, id).await? else {
+        return Ok(false);
+    };
+    if post.status != "trash" {
+        return Ok(false);
+    }
+    sqlx::query("DELETE FROM post_terms WHERE post_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM revisions WHERE post_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM comments WHERE post_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM post_meta WHERE post_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM menu_items WHERE post_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    let deleted = sqlx::query("DELETE FROM posts WHERE id = $1 AND status = 'trash'")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(deleted.rows_affected() > 0)
+}
+
 async fn unique_slug(
     pool: &Pool,
     post_type: &str,
@@ -627,10 +824,152 @@ pub async fn find_term(pool: &Pool, taxonomy: &str, slug: &str) -> Result<Option
     }))
 }
 
+pub async fn find_term_by_id(
+    pool: &Pool,
+    id: i64,
+    taxonomy: &str,
+) -> Result<Option<ListedTerm>, AppError> {
+    let row = sqlx::query_as::<_, (i64, String, String, i64)>(
+        "SELECT t.id, t.name, t.slug,
+                (SELECT COUNT(*) FROM post_terms pt
+                 JOIN posts p ON p.id = pt.post_id
+                 WHERE pt.term_id = t.id AND p.post_type = 'post' AND p.status = 'published')
+         FROM terms t
+         WHERE t.id = $1 AND t.taxonomy = $2",
+    )
+    .bind(id)
+    .bind(taxonomy)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(id, name, slug, count)| ListedTerm {
+        id,
+        name,
+        slug,
+        count,
+    }))
+}
+
+pub async fn create_term(
+    pool: &Pool,
+    taxonomy: &str,
+    name: &str,
+    slug_input: &str,
+) -> Result<i64, AppError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(AppError::Invalid("Enter a name (1–80 characters).".into()));
+    }
+    let slug = slugify(if slug_input.trim().is_empty() {
+        name
+    } else {
+        slug_input
+    });
+    if slug.is_empty() || slug.len() > 80 {
+        return Err(AppError::Invalid("Choose a valid slug.".into()));
+    }
+    let result = sqlx::query_scalar(
+        "INSERT INTO terms (taxonomy, name, slug) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(taxonomy)
+    .bind(name)
+    .bind(&slug)
+    .fetch_one(pool)
+    .await;
+    match result {
+        Ok(id) => Ok(id),
+        Err(err) if crate::db::unique_violation(&err) => {
+            Err(AppError::Invalid("That slug already exists.".into()))
+        }
+        Err(err) => Err(err.into()),
+    }
+}
+
+pub async fn update_term(
+    pool: &Pool,
+    id: i64,
+    taxonomy: &str,
+    name: &str,
+    slug_input: &str,
+) -> Result<(), AppError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(AppError::Invalid("Enter a name (1–80 characters).".into()));
+    }
+    let slug = slugify(if slug_input.trim().is_empty() {
+        name
+    } else {
+        slug_input
+    });
+    if slug.is_empty() || slug.len() > 80 {
+        return Err(AppError::Invalid("Choose a valid slug.".into()));
+    }
+    let result =
+        sqlx::query("UPDATE terms SET name = $1, slug = $2 WHERE id = $3 AND taxonomy = $4")
+            .bind(name)
+            .bind(&slug)
+            .bind(id)
+            .bind(taxonomy)
+            .execute(pool)
+            .await;
+    match result {
+        Ok(done) if done.rows_affected() > 0 => Ok(()),
+        Ok(_) => Err(AppError::Invalid("Missing term.".into())),
+        Err(err) if crate::db::unique_violation(&err) => {
+            Err(AppError::Invalid("That slug already exists.".into()))
+        }
+        Err(err) => Err(err.into()),
+    }
+}
+
+pub async fn delete_term(pool: &Pool, id: i64, taxonomy: &str) -> Result<(), AppError> {
+    sqlx::query(
+        "DELETE FROM post_terms WHERE term_id IN (SELECT id FROM terms WHERE id = $1 AND taxonomy = $2)",
+    )
+    .bind(id)
+    .bind(taxonomy)
+    .execute(pool)
+    .await?;
+    sqlx::query("DELETE FROM terms WHERE id = $1 AND taxonomy = $2")
+        .bind(id)
+        .bind(taxonomy)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn count_published_for_term(
+    pool: &Pool,
+    taxonomy: &str,
+    slug: &str,
+) -> Result<i64, AppError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)
+         FROM posts p
+         JOIN post_terms pt ON pt.post_id = p.id
+         JOIN terms t ON t.id = pt.term_id
+         WHERE t.taxonomy = $1 AND t.slug = $2 AND p.post_type = 'post' AND p.status = 'published'",
+    )
+    .bind(taxonomy)
+    .bind(slug)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
 pub async fn list_published_for_term(
     pool: &Pool,
     taxonomy: &str,
     slug: &str,
+) -> Result<Vec<Post>, AppError> {
+    list_published_for_term_page(pool, taxonomy, slug, 1000, 0).await
+}
+
+pub async fn list_published_for_term_page(
+    pool: &Pool,
+    taxonomy: &str,
+    slug: &str,
+    limit: i64,
+    offset: i64,
 ) -> Result<Vec<Post>, AppError> {
     let rows = sqlx::query_as::<_, PostRow>(
         "SELECT p.id, p.author_id, p.post_type, p.status, p.title, p.slug, p.body_markdown, p.excerpt, p.featured_media_id, p.parent_id, p.menu_order, p.sticky, p.comments_open, p.password_hash, p.published_at
@@ -638,10 +977,79 @@ pub async fn list_published_for_term(
          JOIN post_terms pt ON pt.post_id = p.id
          JOIN terms t ON t.id = pt.term_id
          WHERE t.taxonomy = $1 AND t.slug = $2 AND p.post_type = 'post' AND p.status = 'published'
-         ORDER BY p.published_at DESC",
+         ORDER BY p.published_at DESC
+         LIMIT $3 OFFSET $4",
     )
     .bind(taxonomy)
     .bind(slug)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(row_to_post).collect())
+}
+
+pub async fn count_published_for_author(pool: &Pool, author_id: i64) -> Result<i64, AppError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM posts
+         WHERE author_id = $1 AND post_type = 'post' AND status = 'published'",
+    )
+    .bind(author_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
+pub async fn list_published_for_author_page(
+    pool: &Pool,
+    author_id: i64,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Post>, AppError> {
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
+         FROM posts
+         WHERE author_id = $1 AND post_type = 'post' AND status = 'published'
+         ORDER BY published_at DESC
+         LIMIT $2 OFFSET $3",
+    )
+    .bind(author_id)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(row_to_post).collect())
+}
+
+pub async fn count_published_for_date(pool: &Pool, prefix: &str) -> Result<i64, AppError> {
+    let pattern = format!("{prefix}%");
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM posts
+         WHERE post_type = 'post' AND status = 'published' AND published_at LIKE $1",
+    )
+    .bind(pattern)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
+pub async fn list_published_for_date_page(
+    pool: &Pool,
+    prefix: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Post>, AppError> {
+    let pattern = format!("{prefix}%");
+    let rows = sqlx::query_as::<_, PostRow>(
+        "SELECT id, author_id, post_type, status, title, slug, body_markdown, excerpt, featured_media_id, parent_id, menu_order, sticky, comments_open, password_hash, published_at
+         FROM posts
+         WHERE post_type = 'post' AND status = 'published' AND published_at LIKE $1
+         ORDER BY published_at DESC
+         LIMIT $2 OFFSET $3",
+    )
+    .bind(pattern)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(row_to_post).collect())

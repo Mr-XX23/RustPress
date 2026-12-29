@@ -2086,7 +2086,7 @@ dependencies = [
 
 [[package]]
 name = "rustpress"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -2099,6 +2099,7 @@ dependencies = [
  "lettre",
  "minijinja",
  "pulldown-cmark",
+ "rustpress-visual-editor",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -2113,6 +2114,15 @@ dependencies = [
  "tracing-subscriber",
  "wasmtime",
  "wat",
+]
+
+[[package]]
+name = "rustpress-visual-editor"
+version = "1.0.0"
+dependencies = [
+ "ammonia",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -93,7 +93,7 @@ async fn switching_theme_changes_public_templates_and_falls_back() {
     write_theme_file(&themes.join("ink"), "404.html", "INK-404");
 
     let state = build_state(Config::for_test(dir.clone())).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "42");
     let app = router(state);
 
     app.clone()

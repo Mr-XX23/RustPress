@@ -4,24 +4,29 @@
   <div class="page-head">
     <div>
       <h1>Menus</h1>
-      <p class="muted">These links appear in the public site header.</p>
+      <p class="muted">Manage header and footer navigation links, including nested sub-menu items.</p>
     </div>
   </div>
+  <nav class="filter-chips" aria-label="Menu location">
+    <a href="/admin/menus"{% if location == "primary" %} aria-current="page"{% endif %}>Primary (Header)</a>
+    <a href="/admin/menus?location=footer"{% if location == "footer" %} aria-current="page"{% endif %}>Footer</a>
+  </nav>
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
   {% if items.is_empty() %}
   <div class="empty-state">
     <h2>No menu items</h2>
-    <p class="muted">The public header falls back to Home until you add a link.</p>
+    <p class="muted">{% if location == "primary" %}The public header falls back to Home until you add a link.{% else %}Add links below to display a navigation list in the site footer.{% endif %}</p>
   </div>
   {% else %}
   <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="menu-table-caption">
     <table>
-      <caption class="visually-hidden" id="menu-table-caption">Primary menu</caption>
+      <caption class="visually-hidden" id="menu-table-caption">{{ location }} menu</caption>
       <thead>
         <tr>
           <th scope="col">Label</th>
+          <th scope="col">Parent</th>
           <th scope="col">Link</th>
           <th scope="col">Actions</th>
         </tr>
@@ -29,21 +34,25 @@
       <tbody>
         {% for item in items %}
         <tr>
-          <th scope="row">{{ item.label }}</th>
+          <th scope="row" data-label="Label">{% if !item.parent_label.is_empty() %}↳ {% endif %}{{ item.label }}</th>
+          <td data-label="Parent">{% if item.parent_label.is_empty() %}—{% else %}{{ item.parent_label }}{% endif %}</td>
           <td data-label="Link"><code>{{ item.href }}</code></td>
           <td data-label="Actions">
             <div class="row-actions">
               <form method="post" action="/admin/menus/{{ item.id }}/up">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="location" value="{{ location }}">
                 <button class="secondary" type="submit">Up<span class="visually-hidden"> {{ item.label }}</span></button>
               </form>
               <form method="post" action="/admin/menus/{{ item.id }}/down">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="location" value="{{ location }}">
                 <button class="secondary" type="submit">Down<span class="visually-hidden"> {{ item.label }}</span></button>
               </form>
               <form method="post" action="/admin/menus/{{ item.id }}/delete">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="secondary" type="submit">Remove<span class="visually-hidden"> {{ item.label }}</span></button>
+                <input type="hidden" name="location" value="{{ location }}">
+                <button class="danger" type="submit">Remove<span class="visually-hidden"> {{ item.label }}</span></button>
               </form>
             </div>
           </td>
@@ -56,9 +65,19 @@
   <form class="panel" method="post" action="/admin/menus" aria-labelledby="add-menu-heading">
     <h2 id="add-menu-heading">Add link</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="location" value="{{ location }}">
     <div class="field">
       <label for="label">Label <span aria-hidden="true">*</span></label>
       <input id="label" name="label" required maxlength="80">
+    </div>
+    <div class="field">
+      <label for="parent_id">Parent item</label>
+      <select id="parent_id" name="parent_id">
+        <option value="0">Top level</option>
+        {% for item in top_items %}
+        <option value="{{ item.id }}">{{ item.label }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="field">
       <label for="url">URL</label>

@@ -177,6 +177,6 @@ async fn sitemap_and_oembed_show_published_content() {
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 
-    assert_eq!(db::schema_phase(&pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&pool).await.unwrap(), "42");
     let _ = std::fs::remove_dir_all(dir);
 }

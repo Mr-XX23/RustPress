@@ -6,6 +6,39 @@ use crate::error::AppError;
 use crate::settings::MailSettings;
 
 pub async fn send_reset(mail: &MailSettings, to: &str, reset_url: &str) -> Result<(), AppError> {
+    send_text(
+        mail,
+        to,
+        "Reset your RustPress password",
+        format!(
+            "Open this link to choose a new password. It expires in one hour.\n\n{reset_url}\n"
+        ),
+    )
+    .await
+}
+
+pub async fn send_verification(
+    mail: &MailSettings,
+    to: &str,
+    verify_url: &str,
+) -> Result<(), AppError> {
+    send_text(
+        mail,
+        to,
+        "Verify your RustPress email",
+        format!(
+            "Open this link to verify your email and finish creating your account. It expires in one hour.\n\n{verify_url}\n"
+        ),
+    )
+    .await
+}
+
+async fn send_text(
+    mail: &MailSettings,
+    to: &str,
+    subject: &str,
+    body: String,
+) -> Result<(), AppError> {
     if !mail.enabled() {
         return Err(AppError::Config("SMTP is not configured.".into()));
     }
@@ -19,10 +52,8 @@ pub async fn send_reset(mail: &MailSettings, to: &str, reset_url: &str) -> Resul
     let email = Message::builder()
         .from(from)
         .to(to)
-        .subject("Reset your RustPress password")
-        .body(format!(
-            "Open this link to choose a new password. It expires in one hour.\n\n{reset_url}\n"
-        ))
+        .subject(subject)
+        .body(body)
         .map_err(|e| AppError::Config(format!("mail: {e}")))?;
 
     let mut builder = if mail.local_plain() {

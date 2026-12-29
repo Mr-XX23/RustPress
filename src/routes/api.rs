@@ -119,6 +119,7 @@ async fn write_item(
             title: &body.title,
             slug_input: &body.slug,
             body_markdown: &body.body_markdown,
+            excerpt_input: "",
             status: &body.status,
             scheduled_at: "",
             categories: "",

@@ -1,5 +1,13 @@
 {% extends "public_base.html" %}
 {% block title %}{{ heading }} · {{ site_title }}{% endblock %}
+{% block head_meta %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta name="description" content="{{ meta_description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ heading }} · {{ site_title }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary">
+{% endblock %}
 {% block content %}
   <section class="hero">
     <h1>{{ heading }}</h1>
@@ -19,5 +27,16 @@
     </article>
     {% endfor %}
   </div>
+  {% if total_pages > 1 %}
+  <nav class="pagination" aria-label="Pagination">
+    {% if !prev_href.is_empty() %}
+    <a class="button button-secondary" href="{{ prev_href }}">Previous</a>
+    {% endif %}
+    <span class="muted">Page {{ page }} of {{ total_pages }}</span>
+    {% if !next_href.is_empty() %}
+    <a class="button button-secondary" href="{{ next_href }}">Next</a>
+    {% endif %}
+  </nav>
+  {% endif %}
   {% endif %}
 {% endblock %}

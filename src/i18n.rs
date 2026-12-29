@@ -5,6 +5,8 @@ pub struct Chrome {
     pub rss: String,
     pub published_with: String,
     pub widget: String,
+    pub noindex: bool,
+    pub footer_menu: Vec<crate::menus::NavItem>,
 }
 
 pub fn chrome(locale: &str, widget: String) -> Chrome {
@@ -23,6 +25,8 @@ pub fn chrome(locale: &str, widget: String) -> Chrome {
             "Published with RustPress.".into()
         },
         widget,
+        noindex: false,
+        footer_menu: Vec::new(),
     }
 }
 

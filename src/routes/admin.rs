@@ -16,6 +16,7 @@ use crate::users;
 #[template(path = "login.html")]
 struct LoginTemplate {
     error: String,
+    registration_enabled: bool,
 }
 
 #[derive(Template)]
@@ -34,6 +35,37 @@ struct AdminTemplate {
     page_count: i64,
     published_count: i64,
     draft_count: i64,
+    pending_comments: i64,
+    recent: Vec<content::DashboardItem>,
+    dashboard_json: String,
+}
+
+impl AdminTemplate {
+    fn dashboard_json(&self) -> String {
+        let recent: Vec<serde_json::Value> = self
+            .recent
+            .iter()
+            .map(|item| {
+                serde_json::json!({
+                    "title": item.title,
+                    "status": item.status,
+                    "kind": item.kind,
+                    "href": item.href,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "login": self.login,
+            "postCount": self.post_count,
+            "pageCount": self.page_count,
+            "publishedCount": self.published_count,
+            "draftCount": self.draft_count,
+            "pendingComments": self.pending_comments,
+            "recent": recent,
+        })
+        .to_string()
+        .replace('<', "\\u003c")
+    }
 }
 
 #[derive(Deserialize)]
@@ -59,7 +91,7 @@ pub async fn get_login(
     if current_session(&state, &headers).await?.is_some() {
         return Ok(see_other("/admin"));
     }
-    render_login("")
+    render_login(&state, "").await
 }
 
 pub async fn post_login(
@@ -79,11 +111,11 @@ pub async fn post_login(
     let found = users::find_by_login(&state.pool, form.login.trim()).await?;
     let Some((user, password_hash)) = found else {
         auth::delay_failed_login().await;
-        return render_login("Invalid login or password.");
+        return render_login(&state, "Invalid login or password.").await;
     };
     if !auth::verify_password(&form.password, &password_hash) {
         auth::delay_failed_login().await;
-        return render_login("Invalid login or password.");
+        return render_login(&state, "Invalid login or password.").await;
     }
     if users::totp_enabled(&state.pool, user.id).await? {
         let challenge = users::create_login_challenge(&state.pool, user.id).await?;
@@ -158,6 +190,14 @@ pub async fn post_totp_login(
 
 async fn finish_login(state: &AppState, user_id: i64) -> Result<Response, AppError> {
     crate::hooks::fire(crate::hooks::Event::Login);
+    let payload = serde_json::json!({ "event": "login", "user_id": user_id }).to_string();
+    let _ = crate::plugins::run_event_with_payload(
+        &state.pool,
+        &state.data_dir,
+        crate::hooks::Event::Login,
+        &payload,
+    )
+    .await;
     let session = users::create_session(&state.pool, user_id).await?;
     let mut response = see_other("/admin");
     response.headers_mut().insert(
@@ -177,7 +217,19 @@ pub async fn dashboard(
         return Ok(see_other("/admin/login"));
     };
     let counts = content::dashboard_counts(&state.pool).await?;
-    let html = AdminTemplate {
+    let author_id = if matches!(session.user.role.as_str(), "author" | "contributor") {
+        Some(session.user.id)
+    } else {
+        None
+    };
+    let recent = content::dashboard_recent(
+        &state.pool,
+        author_id,
+        crate::users::can_manage_pages(&session.user),
+    )
+    .await?;
+    let pending_comments = crate::comments::pending_count(&state.pool).await?;
+    let mut page = AdminTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
         nav: "dashboard",
@@ -185,9 +237,14 @@ pub async fn dashboard(
         page_count: counts.pages,
         published_count: counts.published,
         draft_count: counts.drafts,
-    }
-    .render()
-    .map_err(|e| AppError::Template(e.to_string()))?;
+        pending_comments,
+        recent,
+        dashboard_json: String::new(),
+    };
+    page.dashboard_json = page.dashboard_json();
+    let html = page
+        .render()
+        .map_err(|e| AppError::Template(e.to_string()))?;
     Ok(Html(html).into_response())
 }
 
@@ -213,9 +270,13 @@ pub async fn post_logout(
     Ok(response)
 }
 
-fn render_login(error: &str) -> Result<Response, AppError> {
+async fn render_login(state: &AppState, error: &str) -> Result<Response, AppError> {
+    let registration_enabled = crate::settings::membership(&state.pool)
+        .await?
+        .registration_enabled;
     let html = LoginTemplate {
         error: error.to_string(),
+        registration_enabled,
     }
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;

@@ -66,7 +66,7 @@ async fn harden_headers_csrf_and_error_pages() {
             .headers()
             .get(header::CONTENT_SECURITY_POLICY)
             .unwrap(),
-        "default-src 'self'"
+        "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com https://maps.google.com"
     );
 
     app.clone()

@@ -28,9 +28,15 @@ struct HomePost {
 struct IndexTemplate {
     site_title: String,
     site_tagline: String,
+    canonical_url: String,
+    meta_description: String,
     menu_items: Vec<NavItem>,
     posts: Vec<HomePost>,
     chrome: Chrome,
+    page: i64,
+    total_pages: i64,
+    prev_href: String,
+    next_href: String,
 }
 
 #[derive(Template, serde::Serialize)]
@@ -38,6 +44,11 @@ struct IndexTemplate {
 struct SingleTemplate {
     title: String,
     slug: String,
+    canonical_url: String,
+    meta_description: String,
+    og_image: String,
+    author_login: String,
+    author_name: String,
     body_html: String,
     categories: Vec<Term>,
     tags: Vec<Term>,
@@ -71,10 +82,16 @@ pub struct PasswordForm {
 struct ArchiveTemplate {
     site_title: String,
     heading: String,
+    canonical_url: String,
+    meta_description: String,
     feed_path: String,
     menu_items: Vec<NavItem>,
     posts: Vec<HomePost>,
     chrome: Chrome,
+    page: i64,
+    total_pages: i64,
+    prev_href: String,
+    next_href: String,
 }
 
 #[derive(Template)]
@@ -104,6 +121,12 @@ pub struct ErrorTemplate {
 }
 
 #[derive(Deserialize)]
+pub struct PageQuery {
+    #[serde(default)]
+    page: Option<i64>,
+}
+
+#[derive(Deserialize)]
 pub struct SearchQuery {
     #[serde(default)]
     q: String,
@@ -115,6 +138,8 @@ pub struct CommentQuery {
     comment: String,
     #[serde(default)]
     reply: String,
+    #[serde(default)]
+    page: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -126,27 +151,126 @@ pub struct CommentForm {
     parent_id: String,
 }
 
-pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+pub async fn index(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Query(query): Query<PageQuery>,
+) -> Result<Response, AppError> {
+    let reading = settings::reading(&state.pool).await?;
+    if query.page.is_none()
+        && let Some(front_id) = reading.front_page_id
+        && let Some(front_page) = content::find_by_id(&state.pool, front_id).await?
+        && front_page.post_type == "page"
+        && front_page.status == "published"
+    {
+        return render_single(
+            &state,
+            &headers,
+            front_page,
+            CommentView {
+                notice: String::new(),
+                error: String::new(),
+                name: "",
+                email: "",
+                body: "",
+                reply_to: None,
+            },
+            "/".into(),
+            String::new(),
+            None,
+            false,
+        )
+        .await;
+    }
+    let page = query.page.unwrap_or(1).max(1);
+    render_posts_index(&state, page, None, "/").await
+}
+
+pub async fn index_page(
+    State(state): State<AppState>,
+    Path(page): Path<i64>,
+) -> Result<Response, AppError> {
+    if page < 1 {
+        return not_found(&state).await;
+    }
+    render_posts_index(&state, page, None, "/").await
+}
+
+async fn render_posts_index(
+    state: &AppState,
+    page: i64,
+    heading_override: Option<&str>,
+    base_path: &str,
+) -> Result<Response, AppError> {
+    let reading = settings::reading(&state.pool).await?;
+    let per_page = reading.posts_per_page.max(1);
+    let total = content::count_published_posts(&state.pool).await?;
+    let total_pages = ((total + per_page - 1) / per_page).max(1);
+    if page > total_pages && total > 0 {
+        return not_found(state).await;
+    }
+    let offset = (page - 1) * per_page;
     let style = settings::permalink_style(&state.pool).await?;
-    let posts = content::list_published_posts(&state.pool, 10)
+    let posts = content::list_published_posts_page(&state.pool, per_page, offset)
         .await?
         .into_iter()
         .map(|post| home_post(post, &style))
         .collect();
     let site = settings::load(&state.pool).await?;
+    let (prev_href, next_href) = page_links(base_path, page, total_pages);
+    let canonical_path = if page <= 1 {
+        base_path.to_string()
+    } else {
+        format!("{}/page/{page}", base_path.trim_end_matches('/'))
+    };
+    let canonical_url = absolute(&state.public_url, &canonical_path);
+    let meta_description = site.tagline.clone();
     let html = render_public(
-        &state,
+        state,
         &["home.html"],
         IndexTemplate {
-            site_title: site.title,
-            site_tagline: site.tagline,
-            menu_items: menus::public_nav(&state.pool, "/").await?,
+            site_title: heading_override
+                .map(ToOwned::to_owned)
+                .unwrap_or(site.title),
+            site_tagline: if heading_override.is_some() {
+                String::new()
+            } else {
+                site.tagline
+            },
+            canonical_url,
+            meta_description,
+            menu_items: menus::public_nav(&state.pool, base_path).await?,
             posts,
             chrome: settings::chrome(&state.pool).await?,
+            page,
+            total_pages,
+            prev_href,
+            next_href,
         },
     )
     .await?;
-    Ok(Html(html))
+    Ok(Html(html).into_response())
+}
+
+fn page_links(base_path: &str, page: i64, total_pages: i64) -> (String, String) {
+    let prefix = base_path.trim_end_matches('/');
+    let prev = if page <= 1 {
+        String::new()
+    } else if page == 2 {
+        if prefix.is_empty() {
+            "/".into()
+        } else {
+            prefix.into()
+        }
+    } else {
+        format!("{prefix}/page/{}", page - 1)
+    };
+    let next = if page >= total_pages {
+        String::new()
+    } else {
+        format!("{prefix}/page/{}", page + 1)
+    };
+    (prev, next)
 }
 
 pub async fn by_slug(
@@ -156,9 +280,76 @@ pub async fn by_slug(
     Query(query): Query<CommentQuery>,
 ) -> Result<Response, AppError> {
     let Some(post) = content::find_published(&state.pool, &slug).await? else {
+        if is_year(&slug) {
+            return date_archive(&state, &slug, None, query.page.unwrap_or(1).max(1)).await;
+        }
         return not_found(&state).await;
     };
+    let reading = settings::reading(&state.pool).await?;
+    if reading.posts_page_id == Some(post.id) && post.post_type == "page" {
+        let page = query.page.unwrap_or(1).max(1);
+        return render_posts_index(&state, page, Some(&post.title), &format!("/{slug}")).await;
+    }
     show_found(&state, &headers, post, query, format!("/{slug}")).await
+}
+
+pub async fn by_slug_page(
+    State(state): State<AppState>,
+    Path((slug, page)): Path<(String, i64)>,
+) -> Result<Response, AppError> {
+    if page < 1 {
+        return not_found(&state).await;
+    }
+    let Some(post) = content::find_published(&state.pool, &slug).await? else {
+        if is_year(&slug) {
+            return date_archive(&state, &slug, None, page).await;
+        }
+        return not_found(&state).await;
+    };
+    let reading = settings::reading(&state.pool).await?;
+    if reading.posts_page_id == Some(post.id) && post.post_type == "page" {
+        return render_posts_index(&state, page, Some(&post.title), &format!("/{slug}")).await;
+    }
+    not_found(&state).await
+}
+
+pub async fn date_year_month(
+    State(state): State<AppState>,
+    Path((year, month)): Path<(String, String)>,
+    Query(query): Query<PageQuery>,
+) -> Result<Response, AppError> {
+    if !is_year(&year) || !is_month(&month) {
+        return not_found(&state).await;
+    }
+    date_archive(&state, &year, Some(&month), query.page.unwrap_or(1).max(1)).await
+}
+
+pub async fn date_year_month_page(
+    State(state): State<AppState>,
+    Path((year, month, page)): Path<(String, String, i64)>,
+) -> Result<Response, AppError> {
+    if !is_year(&year) || !is_month(&month) || page < 1 {
+        return not_found(&state).await;
+    }
+    date_archive(&state, &year, Some(&month), page).await
+}
+
+pub async fn author(
+    State(state): State<AppState>,
+    Path(login): Path<String>,
+    Query(query): Query<PageQuery>,
+) -> Result<Response, AppError> {
+    author_archive(&state, &login, query.page.unwrap_or(1).max(1)).await
+}
+
+pub async fn author_page(
+    State(state): State<AppState>,
+    Path((login, page)): Path<(String, i64)>,
+) -> Result<Response, AppError> {
+    if page < 1 {
+        return not_found(&state).await;
+    }
+    author_archive(&state, &login, page).await
 }
 
 pub async fn by_post_slug(
@@ -238,6 +429,8 @@ async fn show_found(
 ) -> Result<Response, AppError> {
     let notice = if query.comment == "pending" {
         "Comment submitted and awaiting moderation.".into()
+    } else if query.comment == "approved" {
+        "Comment posted.".into()
     } else {
         String::new()
     };
@@ -261,6 +454,33 @@ async fn show_found(
         view_path,
         String::new(),
         None,
+        false,
+    )
+    .await
+}
+
+pub async fn show_preview(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    post: Post,
+) -> Result<Response, AppError> {
+    let view_path = format!("/admin/{}s/{}/preview", post.post_type, post.id);
+    render_single(
+        state,
+        headers,
+        post,
+        CommentView {
+            notice: String::new(),
+            error: String::new(),
+            name: "",
+            email: "",
+            body: "",
+            reply_to: None,
+        },
+        view_path,
+        String::new(),
+        None,
+        true,
     )
     .await
 }
@@ -311,8 +531,24 @@ async fn unlock_found(
         view_path,
         "That password did not match.".into(),
         None,
+        false,
     )
     .await
+}
+
+fn insert_preview_banner(html: String) -> String {
+    const BANNER: &str =
+        r#"<p class="preview-banner" role="status">Preview. Visitors cannot see this page.</p>"#;
+    let Some(start) = html.find("<body") else {
+        return format!("{BANNER}{html}");
+    };
+    let Some(rel_end) = html[start..].find('>') else {
+        return format!("{BANNER}{html}");
+    };
+    let at = start + rel_end + 1;
+    let mut out = html;
+    out.insert_str(at, BANNER);
+    out
 }
 
 fn unlocked(headers: &axum::http::HeaderMap, post: &Post) -> bool {
@@ -352,7 +588,11 @@ pub async fn submit_comment(
     let Some(post) = content::find_published(&state.pool, &slug).await? else {
         return not_found(&state).await;
     };
-    if !post.comments_open || (post.password_protected() && !unlocked(&headers, &post)) {
+    let discussion = settings::discussion(&state.pool).await?;
+    if !discussion.comments_enabled
+        || !post.comments_open
+        || (post.password_protected() && !unlocked(&headers, &post))
+    {
         return not_found(&state).await;
     }
     let parent_id = form
@@ -361,17 +601,39 @@ pub async fn submit_comment(
         .parse::<i64>()
         .ok()
         .filter(|id| *id > 0);
-    match comments::submit(
+    let comment_status = if discussion.comments_auto_approve {
+        "approved"
+    } else {
+        "pending"
+    };
+    match comments::submit_with_status(
         &state.pool,
         post.id,
         parent_id,
         &form.author_name,
         &form.author_email,
         &form.body,
+        comment_status,
     )
     .await
     {
-        Ok(_) => Ok(see_other(&format!("/{slug}?comment=pending"))),
+        Ok(comment_id) => {
+            let payload = serde_json::json!({
+                "event": "comment",
+                "id": comment_id,
+                "post_id": post.id,
+                "status": comment_status,
+            })
+            .to_string();
+            let _ = crate::plugins::run_event_with_payload(
+                &state.pool,
+                &state.data_dir,
+                crate::hooks::Event::Comment,
+                &payload,
+            )
+            .await;
+            Ok(see_other(&format!("/{slug}?comment={comment_status}")))
+        }
         Err(AppError::Invalid(msg)) => {
             render_single(
                 &state,
@@ -388,6 +650,7 @@ pub async fn submit_comment(
                 format!("/{slug}"),
                 String::new(),
                 None,
+                false,
             )
             .await
         }
@@ -433,6 +696,7 @@ async fn extra_terms(state: &AppState, post_id: i64) -> Result<Vec<Term>, AppErr
     Ok(terms)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn render_single(
     state: &AppState,
     headers: &axum::http::HeaderMap,
@@ -441,8 +705,9 @@ async fn render_single(
     view_path: String,
     password_error: String,
     set_cookie: Option<String>,
+    preview: bool,
 ) -> Result<Response, AppError> {
-    let locked = post.password_protected() && !unlocked(headers, &post);
+    let locked = !preview && post.password_protected() && !unlocked(headers, &post);
     let featured = if locked {
         (String::new(), String::new())
     } else {
@@ -453,17 +718,65 @@ async fn render_single(
     } else {
         &["single.html"]
     };
-    let html = render_public(
+    let discussion = settings::discussion(&state.pool).await?;
+    let author = crate::users::find_account(&state.pool, post.author_id).await?;
+    let (author_login, author_name) = match author {
+        Some(acc) => (
+            acc.login.clone(),
+            if acc.display_name.trim().is_empty() {
+                acc.login
+            } else {
+                acc.display_name
+            },
+        ),
+        None => (String::new(), String::new()),
+    };
+    let visual_rendered = if locked {
+        None
+    } else {
+        crate::visual::render_post(&state.pool, &post).await?
+    };
+    let canonical_url = absolute(&state.public_url, &view_path);
+    let meta_description = if locked || visual_rendered.is_some() {
+        String::new()
+    } else {
+        post.excerpt.chars().take(160).collect()
+    };
+    let og_image = if featured.0.is_empty() {
+        String::new()
+    } else {
+        absolute(&state.public_url, &featured.0)
+    };
+    let filtered_title =
+        crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_title", &post.title)
+            .await?;
+    let body_html = if locked {
+        String::new()
+    } else if let Some(rendered) = visual_rendered {
+        rendered.html
+    } else {
+        let raw_html = markdown_to_html(&post.body_markdown);
+        let filtered =
+            crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_content", &raw_html)
+                .await?;
+        if filtered == raw_html {
+            raw_html
+        } else {
+            crate::render::clean_html(&filtered)
+        }
+    };
+    let html = render_public_for(
         state,
         names,
         SingleTemplate {
-            title: post.title.clone(),
+            title: filtered_title,
             slug: post.slug.clone(),
-            body_html: if locked {
-                String::new()
-            } else {
-                markdown_to_html(&post.body_markdown)
-            },
+            canonical_url,
+            meta_description,
+            og_image,
+            author_login,
+            author_name,
+            body_html,
             categories: content::terms_for_post(&state.pool, post.id, "category").await?,
             tags: content::terms_for_post(&state.pool, post.id, "tag").await?,
             fields: crate::types::fields_for(&state.pool, &post.post_type, Some(post.id)).await?,
@@ -482,12 +795,27 @@ async fn render_single(
             featured_alt: featured.1,
             needs_password: locked,
             password_error,
-            comments_open: post.comments_open && !locked,
+            comments_open: discussion.comments_enabled && post.comments_open && !locked && !preview,
             view_path,
         },
+        Some(&post),
     )
     .await?;
+    let html = if preview {
+        insert_preview_banner(html)
+    } else {
+        html
+    };
     let mut response = Html(html).into_response();
+    if preview {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response.headers_mut().insert(
+            header::HeaderName::from_static("x-robots-tag"),
+            HeaderValue::from_static("noindex, nofollow"),
+        );
+    }
     if let Some(cookie) = set_cookie
         && let Ok(value) = cookie.parse()
     {
@@ -501,15 +829,37 @@ async fn render_single(
 pub async fn category(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    archive(state, "category", &slug).await
+    archive(state, "category", &slug, query.page.unwrap_or(1).max(1)).await
+}
+
+pub async fn category_page(
+    State(state): State<AppState>,
+    Path((slug, page)): Path<(String, i64)>,
+) -> Result<Response, AppError> {
+    if page < 1 {
+        return not_found(&state).await;
+    }
+    archive(state, "category", &slug, page).await
 }
 
 pub async fn tag(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    archive(state, "tag", &slug).await
+    archive(state, "tag", &slug, query.page.unwrap_or(1).max(1)).await
+}
+
+pub async fn tag_page(
+    State(state): State<AppState>,
+    Path((slug, page)): Path<(String, i64)>,
+) -> Result<Response, AppError> {
+    if page < 1 {
+        return not_found(&state).await;
+    }
+    archive(state, "tag", &slug, page).await
 }
 
 pub async fn uploads(
@@ -603,6 +953,7 @@ pub async fn search(
     }
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;
+    let html = crate::visual::decorate(&state.pool, html, None).await?;
     Ok(Html(html))
 }
 
@@ -617,35 +968,192 @@ pub fn error_page() -> Result<Html<String>, AppError> {
     Ok(Html(html))
 }
 
-async fn archive(state: AppState, taxonomy: &str, slug: &str) -> Result<Response, AppError> {
+async fn archive(
+    state: AppState,
+    taxonomy: &str,
+    slug: &str,
+    page: i64,
+) -> Result<Response, AppError> {
     let Some(term) = content::find_term(&state.pool, taxonomy, slug).await? else {
         return not_found(&state).await;
     };
+    let reading = settings::reading(&state.pool).await?;
+    let per_page = reading.posts_per_page.max(1);
+    let total = content::count_published_for_term(&state.pool, taxonomy, slug).await?;
+    let total_pages = ((total + per_page - 1) / per_page).max(1);
+    if page > total_pages && total > 0 {
+        return not_found(&state).await;
+    }
+    let offset = (page - 1) * per_page;
     let style = settings::permalink_style(&state.pool).await?;
-    let posts = content::list_published_for_term(&state.pool, taxonomy, slug)
-        .await?
-        .into_iter()
-        .map(|post| home_post(post, &style))
-        .collect();
+    let posts =
+        content::list_published_for_term_page(&state.pool, taxonomy, slug, per_page, offset)
+            .await?
+            .into_iter()
+            .map(|post| home_post(post, &style))
+            .collect();
     let heading = if taxonomy == "tag" {
         format!("Tag: {}", term.name)
     } else {
         format!("Category: {}", term.name)
+    };
+    let base_path = format!("/{taxonomy}/{slug}");
+    let (prev_href, next_href) = page_links(&base_path, page, total_pages);
+    let canonical_path = if page <= 1 {
+        base_path.clone()
+    } else {
+        format!("{base_path}/page/{page}")
     };
     let html = render_public(
         &state,
         &["archive.html"],
         ArchiveTemplate {
             site_title: settings::load(&state.pool).await?.title,
-            heading,
+            heading: heading.clone(),
+            canonical_url: absolute(&state.public_url, &canonical_path),
+            meta_description: heading,
             feed_path: format!("/{taxonomy}/{slug}/feed"),
-            menu_items: menus::public_nav(&state.pool, &format!("/{taxonomy}/{slug}")).await?,
+            menu_items: menus::public_nav(&state.pool, &base_path).await?,
             posts,
             chrome: settings::chrome(&state.pool).await?,
+            page,
+            total_pages,
+            prev_href,
+            next_href,
         },
     )
     .await?;
     Ok(Html(html).into_response())
+}
+
+async fn author_archive(state: &AppState, login: &str, page: i64) -> Result<Response, AppError> {
+    let Some(account) = crate::users::find_account_by_login(&state.pool, login).await? else {
+        return not_found(state).await;
+    };
+    let reading = settings::reading(&state.pool).await?;
+    let per_page = reading.posts_per_page.max(1);
+    let total = content::count_published_for_author(&state.pool, account.id).await?;
+    let total_pages = ((total + per_page - 1) / per_page).max(1);
+    if page > total_pages && total > 0 {
+        return not_found(state).await;
+    }
+    let offset = (page - 1) * per_page;
+    let style = settings::permalink_style(&state.pool).await?;
+    let posts = content::list_published_for_author_page(&state.pool, account.id, per_page, offset)
+        .await?
+        .into_iter()
+        .map(|post| home_post(post, &style))
+        .collect();
+    let display = if account.display_name.trim().is_empty() {
+        account.login.clone()
+    } else {
+        account.display_name
+    };
+    let heading = format!("Author: {display}");
+    let base_path = format!("/author/{}", account.login);
+    let (prev_href, next_href) = page_links(&base_path, page, total_pages);
+    let canonical_path = if page <= 1 {
+        base_path.clone()
+    } else {
+        format!("{base_path}/page/{page}")
+    };
+    let html = render_public(
+        state,
+        &["archive.html"],
+        ArchiveTemplate {
+            site_title: settings::load(&state.pool).await?.title,
+            heading: heading.clone(),
+            canonical_url: absolute(&state.public_url, &canonical_path),
+            meta_description: heading,
+            feed_path: "/feed".into(),
+            menu_items: menus::public_nav(&state.pool, &base_path).await?,
+            posts,
+            chrome: settings::chrome(&state.pool).await?,
+            page,
+            total_pages,
+            prev_href,
+            next_href,
+        },
+    )
+    .await?;
+    Ok(Html(html).into_response())
+}
+
+async fn date_archive(
+    state: &AppState,
+    year: &str,
+    month: Option<&str>,
+    page: i64,
+) -> Result<Response, AppError> {
+    let (prefix, heading, base_path) = match month {
+        Some(m) => (
+            format!("{year}-{m}-"),
+            format!("Archive: {year}-{m}"),
+            format!("/{year}/{m}"),
+        ),
+        None => (
+            format!("{year}-"),
+            format!("Archive: {year}"),
+            format!("/{year}"),
+        ),
+    };
+    let reading = settings::reading(&state.pool).await?;
+    let per_page = reading.posts_per_page.max(1);
+    let total = content::count_published_for_date(&state.pool, &prefix).await?;
+    if total == 0 {
+        return not_found(state).await;
+    }
+    let total_pages = ((total + per_page - 1) / per_page).max(1);
+    if page > total_pages {
+        return not_found(state).await;
+    }
+    let offset = (page - 1) * per_page;
+    let style = settings::permalink_style(&state.pool).await?;
+    let posts = content::list_published_for_date_page(&state.pool, &prefix, per_page, offset)
+        .await?
+        .into_iter()
+        .map(|post| home_post(post, &style))
+        .collect();
+    let (prev_href, next_href) = page_links(&base_path, page, total_pages);
+    let canonical_path = if page <= 1 {
+        base_path.clone()
+    } else {
+        format!("{base_path}/page/{page}")
+    };
+    let html = render_public(
+        state,
+        &["archive.html"],
+        ArchiveTemplate {
+            site_title: settings::load(&state.pool).await?.title,
+            heading: heading.clone(),
+            canonical_url: absolute(&state.public_url, &canonical_path),
+            meta_description: heading,
+            feed_path: "/feed".into(),
+            menu_items: menus::public_nav(&state.pool, &base_path).await?,
+            posts,
+            chrome: settings::chrome(&state.pool).await?,
+            page,
+            total_pages,
+            prev_href,
+            next_href,
+        },
+    )
+    .await?;
+    Ok(Html(html).into_response())
+}
+
+fn is_year(value: &str) -> bool {
+    value.len() == 4 && value.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_month(value: &str) -> bool {
+    value.len() == 2
+        && value.bytes().all(|b| b.is_ascii_digit())
+        && matches!(value.parse::<u8>(), Ok(1..=12))
+}
+
+fn absolute(public_url: &str, path: &str) -> String {
+    format!("{}{path}", public_url.trim_end_matches('/'))
 }
 
 pub async fn missing(State(state): State<AppState>) -> Result<Response, AppError> {
@@ -672,12 +1180,33 @@ async fn render_public<T: Template + serde::Serialize>(
     compiled: T,
 ) -> Result<String, AppError> {
     let active = crate::themes::active(&state.pool).await?;
-    if let Some(source) = crate::themes::theme_source(&state.themes_dir, &active, names) {
-        return crate::themes::render_source(&source, &compiled);
-    }
-    compiled
-        .render()
-        .map_err(|e| AppError::Template(e.to_string()))
+    let html = if let Some(source) = crate::themes::theme_source(&state.themes_dir, &active, names)
+    {
+        crate::themes::render_source(&source, &compiled)?
+    } else {
+        compiled
+            .render()
+            .map_err(|e| AppError::Template(e.to_string()))?
+    };
+    crate::visual::decorate(&state.pool, html, None).await
+}
+
+async fn render_public_for<T: Template + serde::Serialize>(
+    state: &AppState,
+    names: &[&str],
+    compiled: T,
+    post: Option<&Post>,
+) -> Result<String, AppError> {
+    let active = crate::themes::active(&state.pool).await?;
+    let html = if let Some(source) = crate::themes::theme_source(&state.themes_dir, &active, names)
+    {
+        crate::themes::render_source(&source, &compiled)?
+    } else {
+        compiled
+            .render()
+            .map_err(|e| AppError::Template(e.to_string()))?
+    };
+    crate::visual::decorate(&state.pool, html, post).await
 }
 
 fn home_post(post: Post, style: &str) -> HomePost {

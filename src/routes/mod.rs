@@ -15,8 +15,10 @@ pub mod reset;
 pub mod security;
 pub mod settings;
 pub mod setup;
+pub mod terms;
 pub mod themes;
 pub mod types;
+pub mod visual;
 pub mod wp;
 
 use axum::extract::{Request, State};
@@ -81,7 +83,9 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
     );
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'"),
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com https://maps.google.com",
+        ),
     );
     response
 }

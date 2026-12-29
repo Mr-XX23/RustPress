@@ -11,8 +11,9 @@ use crate::hooks::Event;
 use crate::settings;
 
 pub const MAX_PLUGIN_BYTES: usize = 2 * 1024 * 1024;
-const PLUGIN_FUEL: u64 = 50_000;
+const PLUGIN_FUEL: u64 = 100_000;
 const MAX_EDITOR_HTML: usize = 64 * 1024;
+const MAX_FILTER_BYTES: usize = 256 * 1024;
 pub const EDITOR_BODY_TOKEN: &str = "RUSTPRESS_EDITOR_BODY";
 
 #[derive(Clone, Debug)]
@@ -103,6 +104,27 @@ pub async fn install(
     Ok(())
 }
 
+pub async fn uninstall(pool: &Pool, data_dir: &Path, id: &str) -> Result<(), AppError> {
+    let Some(plugin) = list(pool).await?.into_iter().find(|p| p.id == id) else {
+        return Err(AppError::Invalid("Missing plugin.".into()));
+    };
+    if plugin.wasm_path.is_empty() {
+        return Err(AppError::Invalid(
+            "Built-in plugins cannot be uninstalled; disable them instead.".into(),
+        ));
+    }
+    sqlx::query("DELETE FROM plugins WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    let disk = data_dir.join(&plugin.wasm_path);
+    let _ = tokio::fs::remove_file(&disk).await;
+    if let Some(dir) = disk.parent() {
+        let _ = tokio::fs::remove_dir(dir).await;
+    }
+    Ok(())
+}
+
 pub async fn set_enabled(pool: &Pool, id: &str, enabled: bool) -> Result<(), AppError> {
     let updated = sqlx::query("UPDATE plugins SET enabled = $1 WHERE id = $2")
         .bind(if enabled { 1 } else { 0 })
@@ -121,6 +143,9 @@ pub async fn active_editor(
     body_markdown: &str,
 ) -> Result<Option<String>, AppError> {
     for plugin in list_enabled(pool).await? {
+        if plugin.wasm_path.is_empty() {
+            continue;
+        }
         let path = data_dir.join(&plugin.wasm_path);
         let bytes = match tokio::fs::read(&path).await {
             Ok(bytes) => bytes,
@@ -146,12 +171,21 @@ pub async fn active_editor(
 }
 
 pub async fn run_event(pool: &Pool, data_dir: &Path, event: Event) -> Result<(), AppError> {
-    if event != Event::Publish {
-        return Ok(());
-    }
+    run_event_with_payload(pool, data_dir, event, "{}").await
+}
+
+pub async fn run_event_with_payload(
+    pool: &Pool,
+    data_dir: &Path,
+    event: Event,
+    payload: &str,
+) -> Result<(), AppError> {
     let hook = event.name();
     let plugins = list_enabled(pool).await?;
     for plugin in plugins {
+        if plugin.wasm_path.is_empty() {
+            continue;
+        }
         let path = data_dir.join(&plugin.wasm_path);
         let bytes = match tokio::fs::read(&path).await {
             Ok(bytes) => bytes,
@@ -161,28 +195,87 @@ pub async fn run_event(pool: &Pool, data_dir: &Path, event: Event) -> Result<(),
             }
         };
         let hook_name = hook.to_string();
-        let result = tokio::task::spawn_blocking(move || invoke(&bytes, &hook_name)).await;
+        let payload_owned = payload.to_string();
+        let result =
+            tokio::task::spawn_blocking(move || invoke_action(&bytes, &hook_name, &payload_owned))
+                .await;
         match result {
-            Ok(Ok(())) => {
-                bump_publish_runs(pool).await?;
+            Ok(Ok(true)) => {
+                bump_hook_runs(pool, event, payload).await?;
             }
+            Ok(Ok(false)) => {}
             Ok(Err(err)) => {
-                tracing::error!(plugin = %plugin.id, error = %err, "plugin trap");
+                tracing::error!(plugin = %plugin.id, hook = %hook, error = %err, "plugin trap");
             }
             Err(err) => {
-                tracing::error!(plugin = %plugin.id, error = %err, "plugin task failed");
+                tracing::error!(plugin = %plugin.id, hook = %hook, error = %err, "plugin task failed");
             }
         }
     }
     Ok(())
 }
 
-async fn bump_publish_runs(pool: &Pool) -> Result<(), AppError> {
+pub async fn apply_filter(
+    pool: &Pool,
+    data_dir: &Path,
+    filter_name: &str,
+    input: &str,
+) -> Result<String, AppError> {
+    let mut current = input.to_string();
+    for plugin in list_enabled(pool).await? {
+        if plugin.wasm_path.is_empty() {
+            continue;
+        }
+        let path = data_dir.join(&plugin.wasm_path);
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                tracing::error!(plugin = %plugin.id, error = %err, "plugin wasm missing");
+                continue;
+            }
+        };
+        let filter = filter_name.to_string();
+        let value = current.clone();
+        let result =
+            tokio::task::spawn_blocking(move || invoke_filter(&bytes, &filter, &value)).await;
+        match result {
+            Ok(Ok(Some(next))) => current = next,
+            Ok(Ok(None)) => {}
+            Ok(Err(err)) => {
+                tracing::error!(plugin = %plugin.id, filter = %filter_name, error = %err, "plugin filter failed");
+            }
+            Err(err) => {
+                tracing::error!(plugin = %plugin.id, filter = %filter_name, error = %err, "plugin filter task failed");
+            }
+        }
+    }
+    Ok(current)
+}
+
+async fn bump_hook_runs(pool: &Pool, event: Event, payload: &str) -> Result<(), AppError> {
     let now = auth::now_rfc3339()?;
-    settings::put_raw(pool, "plugin_last_publish", &now).await?;
-    let raw = settings::get_raw(pool, "plugin_publish_runs").await?;
+    let count_key = match event {
+        Event::Publish => "plugin_publish_runs",
+        Event::Comment => "plugin_comment_runs",
+        Event::Login => "plugin_login_runs",
+        Event::Upload => "plugin_upload_runs",
+    };
+    let last_key = match event {
+        Event::Publish => "plugin_last_publish",
+        Event::Comment => "plugin_last_comment",
+        Event::Login => "plugin_last_login",
+        Event::Upload => "plugin_last_upload",
+    };
+    settings::put_raw(pool, last_key, &now).await?;
+    settings::put_raw(
+        pool,
+        "plugin_last_payload",
+        &payload.chars().take(500).collect::<String>(),
+    )
+    .await?;
+    let raw = settings::get_raw(pool, count_key).await?;
     let current = raw.parse::<i64>().unwrap_or(0);
-    settings::put_raw(pool, "plugin_publish_runs", &(current + 1).to_string()).await
+    settings::put_raw(pool, count_key, &(current + 1).to_string()).await
 }
 
 async fn list_enabled(pool: &Pool) -> Result<Vec<Plugin>, AppError> {
@@ -201,6 +294,63 @@ fn validate_wasm(bytes: &[u8]) -> Result<(), AppError> {
         .map_err(|err| AppError::Invalid(format!("Invalid WASM module: {err}")))
 }
 
+fn write_wasm_bytes(
+    store: &mut Store<()>,
+    instance: &wasmtime::Instance,
+    data: &[u8],
+) -> Result<(i32, i32), AppError> {
+    let alloc = instance
+        .get_typed_func::<i32, i32>(&mut *store, "alloc")
+        .map_err(|_| AppError::Invalid("Plugin must export alloc(i32) -> i32.".into()))?;
+    let memory = instance
+        .get_memory(&mut *store, "memory")
+        .ok_or_else(|| AppError::Invalid("Plugin must export memory.".into()))?;
+    let len = i32::try_from(data.len())
+        .map_err(|_| AppError::Invalid("Plugin payload too large.".into()))?;
+    let ptr = alloc
+        .call(&mut *store, len)
+        .map_err(|err| AppError::Invalid(format!("WASM alloc trap: {err}")))?;
+    let start =
+        usize::try_from(ptr).map_err(|_| AppError::Invalid("Bad plugin alloc pointer.".into()))?;
+    let end = start
+        .checked_add(data.len())
+        .ok_or_else(|| AppError::Invalid("Bad plugin payload range.".into()))?;
+    let mem = memory.data_mut(&mut *store);
+    let dst = mem
+        .get_mut(start..end)
+        .ok_or_else(|| AppError::Invalid("Plugin alloc out of memory bounds.".into()))?;
+    dst.copy_from_slice(data);
+    Ok((ptr, len))
+}
+
+fn read_wasm_utf8(
+    store: &mut Store<()>,
+    instance: &wasmtime::Instance,
+    ptr: i32,
+    len: i32,
+    max_bytes: usize,
+) -> Result<String, AppError> {
+    let memory = instance
+        .get_memory(&mut *store, "memory")
+        .ok_or_else(|| AppError::Invalid("Plugin must export memory.".into()))?;
+    let start =
+        usize::try_from(ptr).map_err(|_| AppError::Invalid("Bad plugin pointer.".into()))?;
+    let len = usize::try_from(len).map_err(|_| AppError::Invalid("Bad plugin length.".into()))?;
+    if len == 0 || len > max_bytes {
+        return Err(AppError::Invalid("Plugin output length invalid.".into()));
+    }
+    let end = start
+        .checked_add(len)
+        .ok_or_else(|| AppError::Invalid("Bad plugin length.".into()))?;
+    let slice = memory
+        .data(&*store)
+        .get(start..end)
+        .ok_or_else(|| AppError::Invalid("Plugin output outside memory.".into()))?;
+    std::str::from_utf8(slice)
+        .map(ToOwned::to_owned)
+        .map_err(|_| AppError::Invalid("Plugin output must be UTF-8.".into()))
+}
+
 fn editor_html(bytes: &[u8], body_markdown: &str) -> Result<Option<String>, AppError> {
     let module = Module::new(engine(), bytes)
         .map_err(|err| AppError::Invalid(format!("WASM load failed: {err}")))?;
@@ -216,38 +366,14 @@ fn editor_html(bytes: &[u8], body_markdown: &str) -> Result<Option<String>, AppE
     let (ptr, len) = func
         .call(&mut store, ())
         .map_err(|err| AppError::Invalid(format!("WASM trap: {err}")))?;
-    let memory = instance
-        .get_memory(&mut store, "memory")
-        .ok_or_else(|| AppError::Invalid("Editor plugin must export memory.".into()))?;
-    let start =
-        usize::try_from(ptr).map_err(|_| AppError::Invalid("Bad editor pointer.".into()))?;
-    let len = usize::try_from(len).map_err(|_| AppError::Invalid("Bad editor length.".into()))?;
-    if len == 0 || len > MAX_EDITOR_HTML {
-        return Err(AppError::Invalid("Editor HTML is too large.".into()));
-    }
-    let end = start
-        .checked_add(len)
-        .ok_or_else(|| AppError::Invalid("Bad editor length.".into()))?;
-    let data = memory.data(&store);
-    let slice = data
-        .get(start..end)
-        .ok_or_else(|| AppError::Invalid("Editor HTML is outside plugin memory.".into()))?;
-    let html = std::str::from_utf8(slice)
-        .map_err(|_| AppError::Invalid("Editor HTML must be UTF-8.".into()))?;
-    let cleaned = crate::render::clean_editor_html(html);
+    let html = read_wasm_utf8(&mut store, &instance, ptr, len, MAX_EDITOR_HTML)?;
+    let cleaned = crate::render::clean_editor_html(&html);
     Ok(Some(
         cleaned.replace(EDITOR_BODY_TOKEN, &escape_html(body_markdown)),
     ))
 }
 
-fn escape_html(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-fn invoke(bytes: &[u8], export: &str) -> Result<(), AppError> {
+fn invoke_action(bytes: &[u8], export: &str, payload: &str) -> Result<bool, AppError> {
     let module = Module::new(engine(), bytes)
         .map_err(|err| AppError::Invalid(format!("WASM load failed: {err}")))?;
     let mut store = Store::new(engine(), ());
@@ -256,12 +382,55 @@ fn invoke(bytes: &[u8], export: &str) -> Result<(), AppError> {
         .map_err(|err| AppError::Invalid(format!("Fuel: {err}")))?;
     let instance = wasmtime::Instance::new(&mut store, &module, &[])
         .map_err(|err| AppError::Invalid(format!("WASM instantiate failed: {err}")))?;
-    let func = instance
-        .get_func(&mut store, export)
-        .ok_or_else(|| AppError::Invalid(format!("WASM export {export} missing")))?;
-    func.call(&mut store, &[], &mut [])
-        .map_err(|err| AppError::Invalid(format!("WASM trap: {err}")))?;
-    Ok(())
+    if let Ok(func) = instance.get_typed_func::<(i32, i32), ()>(&mut store, export) {
+        let (ptr, len) = write_wasm_bytes(&mut store, &instance, payload.as_bytes())?;
+        func.call(&mut store, (ptr, len))
+            .map_err(|err| AppError::Invalid(format!("WASM trap: {err}")))?;
+        return Ok(true);
+    }
+    if let Ok(func) = instance.get_typed_func::<(), ()>(&mut store, export) {
+        func.call(&mut store, ())
+            .map_err(|err| AppError::Invalid(format!("WASM trap: {err}")))?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn invoke_filter(bytes: &[u8], export: &str, input: &str) -> Result<Option<String>, AppError> {
+    let module = Module::new(engine(), bytes)
+        .map_err(|err| AppError::Invalid(format!("WASM load failed: {err}")))?;
+    let mut store = Store::new(engine(), ());
+    store
+        .set_fuel(PLUGIN_FUEL)
+        .map_err(|err| AppError::Invalid(format!("Fuel: {err}")))?;
+    let instance = wasmtime::Instance::new(&mut store, &module, &[])
+        .map_err(|err| AppError::Invalid(format!("WASM instantiate failed: {err}")))?;
+    if let Ok(func) = instance.get_typed_func::<(i32, i32), (i32, i32)>(&mut store, export) {
+        let (ptr, len) = write_wasm_bytes(&mut store, &instance, input.as_bytes())?;
+        let (out_ptr, out_len) = func
+            .call(&mut store, (ptr, len))
+            .map_err(|err| AppError::Invalid(format!("WASM filter trap: {err}")))?;
+        let out = read_wasm_utf8(&mut store, &instance, out_ptr, out_len, MAX_FILTER_BYTES)?;
+        return Ok(Some(out));
+    }
+    if let Ok(func) = instance.get_typed_func::<(i32, i32), i64>(&mut store, export) {
+        let (ptr, len) = write_wasm_bytes(&mut store, &instance, input.as_bytes())?;
+        let packed = func
+            .call(&mut store, (ptr, len))
+            .map_err(|err| AppError::Invalid(format!("WASM filter trap: {err}")))?;
+        let out_ptr = (packed >> 32) as i32;
+        let out_len = (packed & 0xFFFF_FFFF) as i32;
+        let out = read_wasm_utf8(&mut store, &instance, out_ptr, out_len, MAX_FILTER_BYTES)?;
+        return Ok(Some(out));
+    }
+    Ok(None)
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn map_unique(err: sqlx::Error, message: &str) -> AppError {

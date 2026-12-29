@@ -1,44 +1,98 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="admin-root">
 <head>
-  {% include "partials/head.html" %}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <script src="/static/theme.js"></script>
+  <link rel="preload" href="/static/fonts/plus-jakarta.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/admin.css">
   <title>{% block title %}Admin{% endblock %} · RustPress</title>
 </head>
 <body class="admin-body">
   <a class="skip-link" href="#content">Skip to main content</a>
   <div class="admin-shell">
-    <aside class="admin-nav">
-      <a class="brand" href="/admin">RustPress</a>
+    <button class="nav-backdrop" type="button" data-nav-backdrop tabindex="-1" aria-label="Close menu"></button>
+    <aside class="admin-nav" id="admin-nav">
+      <div class="admin-nav-brand">
+        <a class="brand" href="/admin"><span class="brand-mark" aria-hidden="true">Rp</span>RustPress</a>
+        <p class="admin-nav-kicker">Admin</p>
+      </div>
       <nav aria-label="Admin">
-        <ul role="list">
-          <li><a href="/admin"{% if nav == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a></li>
-          <li><a href="/admin/posts"{% if nav == "posts" %} aria-current="page"{% endif %}>Posts</a></li>
-          <li><a href="/admin/pages"{% if nav == "pages" %} aria-current="page"{% endif %}>Pages</a></li>
-          <li><a href="/admin/media"{% if nav == "media" %} aria-current="page"{% endif %}>Media</a></li>
-          <li><a href="/admin/comments"{% if nav == "comments" %} aria-current="page"{% endif %}>Comments</a></li>
-          <li><a href="/admin/users"{% if nav == "users" %} aria-current="page"{% endif %}>Users</a></li>
-          <li><a href="/admin/menus"{% if nav == "menus" %} aria-current="page"{% endif %}>Menus</a></li>
-          <li><a href="/admin/types"{% if nav == "types" %} aria-current="page"{% endif %}>Types</a></li>
-          <li><a href="/admin/themes"{% if nav == "themes" %} aria-current="page"{% endif %}>Themes</a></li>
-          <li><a href="/admin/passwords"{% if nav == "passwords" %} aria-current="page"{% endif %}>Passwords</a></li>
-          <li><a href="/admin/import"{% if nav == "import" %} aria-current="page"{% endif %}>Import</a></li>
-          <li><a href="/admin/plugins"{% if nav == "plugins" %} aria-current="page"{% endif %}>Plugins</a></li>
-          <li><a href="/admin/security"{% if nav == "security" %} aria-current="page"{% endif %}>Security</a></li>
-          <li><a href="/admin/update"{% if nav == "update" %} aria-current="page"{% endif %}>Update</a></li>
-          <li><a href="/admin/settings"{% if nav == "settings" %} aria-current="page"{% endif %}>Settings</a></li>
-          <li><a href="/">View site</a></li>
+        <p class="nav-label" id="nav-content">Content</p>
+        <ul role="list" aria-labelledby="nav-content">
+          <li><a href="/admin"{% if nav == "dashboard" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 13h7V4H4v9zm0 7h7v-5H4v5zm9 0h7V11h-7v9zm0-16v5h7V4h-7z"/></svg>Dashboard</a></li>
+          <li><a href="/admin/posts"{% if nav == "posts" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v2H5V4zm0 5h14v2H5V9zm0 5h9v2H5v-2zm0 5h9v2H5v-2z"/></svg>Posts</a></li>
+          <li><a href="/admin/categories"{% if nav == "categories" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z"/></svg>Categories</a></li>
+          <li><a href="/admin/tags"{% if nav == "tags" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.6 11.4 12.6 3.4A2 2 0 0 0 11.2 2.8H4.8A2 2 0 0 0 2.8 4.8v6.4a2 2 0 0 0 .6 1.4l8 8a2 2 0 0 0 2.8 0l6.4-6.4a2 2 0 0 0 0-2.8zM7.5 9A1.5 1.5 0 1 1 9 7.5 1.5 1.5 0 0 1 7.5 9z"/></svg>Tags</a></li>
+          <li><a href="/admin/pages"{% if nav == "pages" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6V3zm8 1.5V9h4.5L14 4.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>Pages</a></li>
+          <li><a href="/admin/media"{% if nav == "media" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 2v8.2l3.2-3.2 2.3 2.3L15 11l3 3V7H6zm3.2 2.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/></svg>Media</a></li>
+          <li><a href="/admin/comments"{% if nav == "comments" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4V4zm3 4v2h10V8H7zm0 4v2h7v-2H7z"/></svg>Comments</a></li>
+        </ul>
+        <p class="nav-label" id="nav-site">Site</p>
+        <ul role="list" aria-labelledby="nav-site">
+          <li><a href="/admin/menus"{% if nav == "menus" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z"/></svg>Menus</a></li>
+          <li><a href="/admin/types"{% if nav == "types" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg>Types</a></li>
+          <li><a href="/admin/themes"{% if nav == "themes" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 0-4.6H12a1.4 1.4 0 0 1 0-2.8h3.4A5.6 5.6 0 0 0 12 3zm-4.2 7.2a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zm2.6-3.4a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zm4.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4z"/></svg>Themes</a></li>
+          <li><a href="/admin/visual"{% if nav == "visual" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H4V5zm2 2v7h12V7H6zm3 11h6v2H9v-2z"/></svg>Visual editor</a></li>
+        </ul>
+        <p class="nav-label" id="nav-people">People</p>
+        <ul role="list" aria-labelledby="nav-people">
+          <li><a href="/admin/profile"{% if nav == "profile" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>Profile</a></li>
+          <li><a href="/admin/users"{% if nav == "users" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-7 2-7 4.5V20h14v-1.5C19 16 16 14 12 14z"/></svg>Users</a></li>
+          <li><a href="/admin/passwords"{% if nav == "passwords" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3h1.5v9H5.5v-9H7zm2 0h6V8a3 3 0 0 0-6 0v3z"/></svg>Passwords</a></li>
+        </ul>
+        <p class="nav-label" id="nav-system">System</p>
+        <ul role="list" aria-labelledby="nav-system">
+          <li><a href="/admin/plugins"{% if nav == "plugins" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h3v3h2V3h3v4.2A3.8 3.8 0 0 1 18.8 11H21v3h-2.2A3.8 3.8 0 0 1 16 16.8V21h-3v-3h-2v3H8v-4.2A3.8 3.8 0 0 1 5.2 14H3v-3h2.2A3.8 3.8 0 0 1 8 7.2V3z"/></svg>Plugins</a></li>
+          <li><a href="/admin/import"{% if nav == "import" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 3h2v9.2l2.6-2.6L17 11l-5 5-5-5 1.4-1.4L11 12.2V3zM5 19h14v2H5v-2z"/></svg>Import</a></li>
+          <li><a href="/admin/security"{% if nav == "security" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.4 2.8 7.4 7 9 4.2-1.6 7-4.6 7-9V6l-7-3zm0 4.2 4.2 1.8V12c0 2.7-1.5 4.7-4.2 5.9C9.3 16.7 7.8 14.7 7.8 12V9L12 7.2z"/></svg>Security</a></li>
+          <li><a href="/admin/update"{% if nav == "update" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>Update</a></li>
+          <li><a href="/admin/settings"{% if nav == "settings" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4l.4 2.2 1.8.8 1.9-1.2 2.8 2.8-1.2 1.9.8 1.8L21 10v4l-2.2.4-.8 1.8 1.2 1.9-2.8 2.8-1.9-1.2-1.8.8L14 21h-4l-.4-2.2-1.8-.8-1.9 1.2-2.8-2.8 1.2-1.9-.8-1.8L3 14v-4l2.2-.4.8-1.8-1.2-1.9 2.8-2.8 1.9 1.2 1.8-.8L10 3zm2 6.5A2.5 2.5 0 1 0 14.5 12 2.5 2.5 0 0 0 12 9.5z"/></svg>Settings</a></li>
         </ul>
       </nav>
-      <p class="muted">Signed in as {{ login }}.</p>
-      <form class="logout" method="post" action="/admin/logout">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="secondary" type="submit">Log out</button>
-      </form>
+      <div class="admin-nav-foot">
+        <div class="admin-nav-user">
+          <span class="user-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-7 2-7 4.5V20h14v-1.5C19 16 16 14 12 14z"/></svg></span>
+          <div class="admin-nav-user-meta">
+            <span class="admin-nav-user-name">{{ login }}</span>
+            <span class="admin-nav-user-role">Signed in as {{ login }}.</span>
+          </div>
+        </div>
+        <a class="admin-view-site" href="/">View site</a>
+        <form class="logout" method="post" action="/admin/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="secondary" type="submit">Log out</button>
+        </form>
+      </div>
     </aside>
-    <main id="content" class="admin-main" tabindex="-1">
-      {% block content %}{% endblock %}
-    </main>
+    <div class="admin-workspace">
+      <header class="admin-top">
+        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="admin-nav" aria-expanded="false">
+          <span class="nav-toggle-icon" aria-hidden="true"></span>
+          Menu
+        </button>
+        <a class="brand admin-top-brand" href="/admin"><span class="brand-mark" aria-hidden="true">Rp</span>RustPress</a>
+        <a class="admin-new" href="/admin/posts/new">New post</a>
+        <search class="admin-search">
+          <form class="search-form" action="/search" method="get">
+            <label class="visually-hidden" for="admin-search">Search the site</label>
+            <input id="admin-search" type="search" name="q" spellcheck="false" enterkeyhint="search" placeholder="Search content…">
+          </form>
+        </search>
+        <a class="admin-top-link" href="/admin/comments">Comments</a>
+        <a class="admin-top-site" href="/">View site</a>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme">
+          <svg class="theme-icon theme-icon-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 3.2A8.5 8.5 0 1 0 20.8 14 6.8 6.8 0 0 1 14.5 3.2z"/></svg>
+          <svg class="theme-icon theme-icon-sun" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7.2A4.8 4.8 0 1 0 16.8 12 4.8 4.8 0 0 0 12 7.2zM11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"/></svg>
+        </button>
+        <p class="admin-top-user"><span class="user-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-7 2-7 4.5V20h14v-1.5C19 16 16 14 12 14z"/></svg></span>{{ login }}</p>
+      </header>
+      <main id="content" class="admin-main" tabindex="-1">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
   </div>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/admin.js" defer></script>
 </body>
 </html>

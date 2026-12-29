@@ -81,7 +81,8 @@ async fn postgres_runs_setup_and_publishes_a_post() {
     let mut config = Config::for_test(dir.clone());
     config.postgres_url = Some(url);
     let state = build_state(config).await.unwrap();
-    assert_eq!(db::schema_phase(&state.pool).await.unwrap(), "40");
+    let pool = state.pool.clone();
+    assert_eq!(db::schema_phase(&pool).await.unwrap(), "42");
     assert!(db::is_postgres());
     let app = router(state);
 
@@ -146,17 +147,190 @@ async fn postgres_runs_setup_and_publishes_a_post() {
     assert!(body_string(public).await.contains("Postgres Post"));
 
     let search = body_string(
-        app.oneshot(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/search?q=Postgres")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(search.contains("Postgres Post"));
+
+    // Verify Batch 1 & Batch 2 Postgres queries (pagination, terms CRUD, robots, author archive)
+    let page1 = app
+        .clone()
+        .oneshot(
             Request::builder()
-                .uri("/search?q=Postgres")
+                .uri("/page/1")
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
-        .unwrap(),
-    )
-    .await;
-    assert!(search.contains("Postgres Post"));
+        .unwrap();
+    assert_eq!(page1.status(), StatusCode::OK);
+    let author = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/author/admin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(author.status(), StatusCode::OK);
+    let robots = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/robots.txt")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(robots.status(), StatusCode::OK);
+    let cat = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/categories")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&name=PgCat&slug=pgcat"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cat.status(), StatusCode::SEE_OTHER);
+
+    // Trash + permanent delete on Postgres
+    let draft = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/posts")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&title=Temp+Pg&slug=temp-pg&body_markdown=Bye&status=draft"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(draft.status(), StatusCode::SEE_OTHER);
+    let draft_id: i64 = sqlx::query_scalar("SELECT id FROM posts WHERE slug = 'temp-pg'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let trash = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/posts/{draft_id}/trash"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!("csrf_token={csrf}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(trash.status(), StatusCode::SEE_OTHER);
+    let del = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/posts/{draft_id}/delete"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!("csrf_token={csrf}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(del.status(), StatusCode::SEE_OTHER);
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM posts WHERE id = $1")
+        .bind(draft_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+
+    // Multi-location footer menu + date archive on Postgres
+    let footer = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/menus")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&location=footer&label=PgFooter&url=/pg"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(footer.status(), StatusCode::SEE_OTHER);
+    let published_at: String =
+        sqlx::query_scalar("SELECT published_at FROM posts WHERE slug = 'postgres-post'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let date_arch = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/{}/{}", &published_at[0..4], &published_at[5..7]))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(date_arch.status(), StatusCode::OK);
+
+    // Batch 3 checks on live Postgres (/wp-json/wp/v2 pagination headers + theme customizer)
+    let wp_posts = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wp-json/wp/v2/posts?per_page=5&page=1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wp_posts.status(), StatusCode::OK);
+    assert_eq!(wp_posts.headers().get("x-wp-total").unwrap(), "1");
+
+    let customizer = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/themes/customize")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&accent_color=%232563eb&font_family=sans"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(customizer.status(), StatusCode::OK);
 
     let _ = std::fs::remove_dir_all(dir);
 }

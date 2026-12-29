@@ -166,6 +166,6 @@ async fn sample_plugin_replaces_the_markdown_editor_until_disabled() {
     assert!(restored.contains("Markdown formatting"));
     assert!(!restored.contains("Sample editor"));
 
-    assert_eq!(db::schema_phase(&pool).await.unwrap(), "40");
+    assert_eq!(db::schema_phase(&pool).await.unwrap(), "42");
     let _ = std::fs::remove_dir_all(dir);
 }

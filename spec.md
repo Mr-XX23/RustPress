@@ -104,7 +104,7 @@ Legend:
 |---|---|---|
 | Posts | R1 | Title, slug, body, excerpt, status, author, dates |
 | Pages | R1 | Same store as posts, different type |
-| Draft / published / private / trash | R1 | Soft delete + restore |
+| Draft / published / private / trash | R1 | Soft delete; restore returns the previous status |
 | Search | R1 | Title + body; FTS5 in R2 |
 | Revisions | R2 | Save on update; restore |
 | Scheduled publish | R2 | Job runner |
@@ -182,7 +182,7 @@ Legend:
 | Richer editor | R4 | Markdown toolbar; this stays the V2 default editor |
 | List filters and bulk actions | V2 | Status filter and bulk trash on posts and pages |
 | Featured image picker | V2 | |
-| Visual builder plugin | later | Elementor-like editor, shipped as an official plugin after V2 |
+| Visual builder plugin | plugin | Elementor-like editor in `plugins/visual-editor`; Markdown stays the core default |
 
 ### Comments
 

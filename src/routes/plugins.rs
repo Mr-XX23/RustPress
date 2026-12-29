@@ -139,6 +139,25 @@ pub async fn disable(
     toggle(&state, &headers, &id, &form, false).await
 }
 
+pub async fn delete_plugin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    axum::Form(form): axum::Form<ToggleForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    match plugins::uninstall(&state.pool, &state.data_dir, &id).await {
+        Ok(()) => render(&state, &session, "", "").await,
+        Err(AppError::Invalid(msg)) => render(&state, &session, "", &msg).await,
+        Err(err) => Err(err),
+    }
+}
+
 async fn toggle(
     state: &AppState,
     headers: &HeaderMap,
@@ -166,9 +185,14 @@ async fn render(
     error: &str,
 ) -> Result<Response, AppError> {
     let items = plugins::list(&state.pool).await?;
-    let publish_runs = crate::settings::get_raw(&state.pool, "plugin_publish_runs")
+    let raw_runs = crate::settings::get_raw(&state.pool, "plugin_publish_runs")
         .await
         .unwrap_or_default();
+    let publish_runs = if raw_runs.is_empty() {
+        "0".into()
+    } else {
+        raw_runs
+    };
     let html = PluginsTemplate {
         login: session.user.login.clone(),
         csrf_token: session.csrf_token.clone(),

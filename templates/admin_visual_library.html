@@ -1,0 +1,70 @@
+{% extends "admin_base.html" %}
+{% block title %}Visual editor{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Visual editor</h1>
+      <p class="muted">Templates, theme locations, popups, and form entries. Enable the plugin on the Plugins screen first.</p>
+    </div>
+  </div>
+  {% if !enabled %}
+  <p class="alert" role="status">The Visual Editor plugin is disabled. Markdown remains the public body.</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Starter templates</h2>
+    <ul>
+      {% for item in starters %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/admin/visual/starters">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Install starter templates</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Saved templates</h2>
+    {% if templates.is_empty() %}
+    <p class="muted">No templates yet. Save one from the visual editor.</p>
+    {% else %}
+    <ul>
+      {% for item in templates %}
+      <li>{{ item.1 }} · {{ item.2 }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Theme builder</h2>
+    <form method="post" action="/admin/visual/assign">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="location">Location</label>
+        <select id="location" name="location">
+          <option value="header">Header</option>
+          <option value="footer">Footer</option>
+          <option value="single">Single post</option>
+          <option value="page">Page</option>
+          <option value="archive">Archive</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="template_id">Template id</label>
+        <input id="template_id" name="template_id" inputmode="numeric">
+      </div>
+      <button type="submit">Assign template</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Form entries</h2>
+    {% if forms.is_empty() %}
+    <p class="muted">No form entries yet.</p>
+    {% else %}
+    <ul>
+      {% for item in forms %}
+      <li><span class="muted">{{ item.2 }}</span> {{ item.1 }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+{% endblock %}
