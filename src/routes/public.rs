@@ -995,12 +995,14 @@ pub async fn uploads(
     };
     let mime = HeaderValue::from_str(&item.mime)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
-    Ok(cached_bytes(
-        &headers,
-        mime,
-        "public, max-age=31536000, immutable",
-        bytes,
-    ))
+    let mut response = cached_bytes(&headers, mime, "public, max-age=31536000, immutable", bytes);
+    if item.mime == "image/svg+xml" {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        );
+    }
+    Ok(response)
 }
 
 pub async fn feed(State(state): State<AppState>) -> Result<Response, AppError> {

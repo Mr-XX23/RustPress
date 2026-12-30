@@ -169,7 +169,102 @@ fn detect_upload(bytes: &[u8]) -> Option<Detected> {
     if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
         return Some(file_type("video/mp4", "mp4", MAX_UPLOAD_BYTES));
     }
+    if looks_like_svg(bytes) {
+        return Some(Detected {
+            mime: "image/svg+xml",
+            ext: "svg",
+            max_bytes: 2 * 1024 * 1024,
+            image: true,
+        });
+    }
     None
+}
+
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let mut s = text.trim_start_matches('\u{feff}').trim();
+    loop {
+        if let Some(rest) = s.strip_prefix("<?xml")
+            && let Some(end) = rest.find("?>")
+        {
+            s = rest[end + 2..].trim_start();
+            continue;
+        }
+        if let Some(rest) = s.strip_prefix("<!--")
+            && let Some(end) = rest.find("-->")
+        {
+            s = rest[end + 3..].trim_start();
+            continue;
+        }
+        if s.len() >= 9
+            && s[..9].eq_ignore_ascii_case("<!doctype")
+            && let Some(end) = s.find('>')
+        {
+            s = s[end + 1..].trim_start();
+            continue;
+        }
+        break;
+    }
+    let starts_svg = s.len() >= 4
+        && s[..4].eq_ignore_ascii_case("<svg")
+        && s.as_bytes()
+            .get(4)
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/');
+    starts_svg && s.to_ascii_lowercase().contains("</svg>")
+}
+
+fn validate_safe_svg(bytes: &[u8]) -> Result<(), AppError> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| AppError::Invalid("SVG files must be valid UTF-8.".into()))?;
+    let lower = text.to_ascii_lowercase();
+    for forbidden in [
+        "<!entity",
+        "<?xml-stylesheet",
+        "<script",
+        "<foreignobject",
+        "<iframe",
+        "<object",
+        "<embed",
+        "<applet",
+        "<meta",
+        "<link",
+        "javascript:",
+        "vbscript:",
+        "data:text/html",
+    ] {
+        if lower.contains(forbidden) {
+            return Err(AppError::Invalid(
+                "That SVG contains disallowed script or active content.".into(),
+            ));
+        }
+    }
+    // Reject inline DOM event handlers (e.g. onload=, onclick=, onerror=)
+    let mut rest = lower.as_str();
+    while let Some(pos) = rest.find("on") {
+        let before = if pos == 0 {
+            b' '
+        } else {
+            rest.as_bytes()[pos - 1]
+        };
+        let after = &rest[pos + 2..];
+        if (before.is_ascii_whitespace() || before == b'/' || before == b'"' || before == b'\'')
+            && let Some(name_len) = after
+                .bytes()
+                .position(|b| !b.is_ascii_alphabetic())
+                .filter(|&len| (3..=24).contains(&len))
+        {
+            let tail = after[name_len..].trim_start();
+            if tail.starts_with('=') {
+                return Err(AppError::Invalid(
+                    "That SVG contains disallowed event handler attributes.".into(),
+                ));
+            }
+        }
+        rest = &rest[pos + 2..];
+    }
+    Ok(())
 }
 
 fn image_type(mime: &'static str, ext: &'static str) -> Detected {
@@ -202,13 +297,16 @@ pub fn validate_upload(
         return Err(AppError::Invalid("That file type is not allowed.".into()));
     }
     let found = detect_upload(bytes).ok_or_else(|| {
-        AppError::Invalid("Upload a JPEG, PNG, GIF, WebP, PDF, MP3, WAV, or MP4 file.".into())
+        AppError::Invalid("Upload a JPEG, PNG, GIF, WebP, SVG, PDF, MP3, WAV, or MP4 file.".into())
     })?;
     if bytes.len() > found.max_bytes {
         return Err(AppError::Invalid(format!(
             "That file must be {} MiB or smaller.",
             found.max_bytes / (1024 * 1024)
         )));
+    }
+    if found.mime == "image/svg+xml" {
+        validate_safe_svg(bytes)?;
     }
     Ok((found.mime, found.ext))
 }
@@ -288,7 +386,7 @@ pub async fn store(
     }
     tokio::fs::write(&path, bytes).await?;
 
-    let (width, height) = if mime.starts_with("image/") {
+    let (width, height) = if mime.starts_with("image/") && mime != "image/svg+xml" {
         make_thumb(data_dir, &rel_path)
             .await
             .unwrap_or((None, None))
@@ -515,6 +613,24 @@ mod tests {
             validate_upload("clip.mp4", b"\x00\x00\x00\x18ftypisom").unwrap(),
             ("video/mp4", "mp4")
         );
+    }
+
+    #[test]
+    fn allows_clean_svg_and_rejects_xss_svg() {
+        let clean = br##"<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12h20" stroke="#1b8271"/></svg>"##;
+        assert_eq!(
+            validate_upload("logo.svg", clean).unwrap(),
+            ("image/svg+xml", "svg")
+        );
+        let script_svg =
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+        assert!(validate_upload("bad.svg", script_svg).is_err());
+        let handler_svg = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="10" height="10"/></svg>"#;
+        assert!(validate_upload("bad2.svg", handler_svg).is_err());
+        let xxe_svg =
+            br#"<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>"#;
+        assert!(validate_upload("xxe.svg", xxe_svg).is_err());
     }
 
     #[test]
