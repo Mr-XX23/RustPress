@@ -14,7 +14,21 @@
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
   <section class="panel">
-    <h2>Export</h2>
+    <h2>One-Click Site Kit (.rpkit)</h2>
+    <p class="muted">Export or import a full agency site blueprint — pages, posts, Custom Post Types, Rusto layouts, Theme Builder templates, SEO metadata, redirects, and uploaded media in one portable ZIP archive.</p>
+    <p><a class="button" href="/admin/export/kit">Download Site Kit (.rpkit)</a></p>
+  </section>
+  <form class="panel" method="post" action="/admin/import/kit" enctype="multipart/form-data">
+    <h2>Import Site Kit (.rpkit)</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="kit-file">Site Kit file (.rpkit or .zip)</label>
+      <input id="kit-file" name="file" type="file" accept=".rpkit,.zip,application/zip" required>
+    </div>
+    <p><button type="submit">Import Site Kit</button></p>
+  </form>
+  <section class="panel">
+    <h2>Export WordPress WXR</h2>
     <p><a href="/admin/export">Download WXR</a></p>
   </section>
   <form class="panel" method="post" action="/admin/import" enctype="multipart/form-data">

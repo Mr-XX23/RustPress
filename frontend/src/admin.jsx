@@ -365,3 +365,52 @@ if (mediaDialog instanceof HTMLDialogElement) {
     }
   });
 }
+
+// Live SEO & Social Card Preview on Post/Page/CPT Editors
+const seoPanel = document.querySelector("[data-seo-panel]");
+if (seoPanel) {
+  const titleSrc = document.getElementById("title");
+  const slugSrc = document.getElementById("slug");
+  const excerptSrc = document.getElementById("excerpt");
+  const seoTitle = document.getElementById("seo_title");
+  const seoDesc = document.getElementById("seo_description");
+  const seoOg = document.getElementById("seo_og_image");
+  const prevUrl = seoPanel.querySelector("[data-seo-prev-url]");
+  const prevTitle = seoPanel.querySelector("[data-seo-prev-title]");
+  const prevDesc = seoPanel.querySelector("[data-seo-prev-desc]");
+  const prevImg = seoPanel.querySelector("[data-seo-prev-img]");
+  const descCount = seoPanel.querySelector("[data-seo-desc-count]");
+
+  const syncSeoPreview = () => {
+    const t =
+      (seoTitle instanceof HTMLInputElement && seoTitle.value.trim()) ||
+      (titleSrc instanceof HTMLInputElement && titleSrc.value.trim()) ||
+      "Untitled Page";
+    const d =
+      (seoDesc instanceof HTMLTextAreaElement && seoDesc.value.trim()) ||
+      (excerptSrc instanceof HTMLTextAreaElement && excerptSrc.value.trim()) ||
+      "Search engine snippet preview updates live as you type.";
+    const s = slugSrc instanceof HTMLInputElement && slugSrc.value.trim() ? `/${slugSrc.value.trim()}` : "/";
+    const og = seoOg instanceof HTMLInputElement ? seoOg.value.trim() : "";
+    if (prevTitle) prevTitle.textContent = t;
+    if (prevDesc) prevDesc.textContent = d.slice(0, 160);
+    if (prevUrl) prevUrl.textContent = s;
+    if (descCount && seoDesc instanceof HTMLTextAreaElement) {
+      const len = seoDesc.value.trim().length;
+      descCount.textContent = len ? `(${len}/160 chars)` : "(0/160 chars)";
+    }
+    if (prevImg instanceof HTMLImageElement) {
+      if (og) {
+        prevImg.src = og;
+        prevImg.hidden = false;
+      } else {
+        prevImg.hidden = true;
+      }
+    }
+  };
+
+  [titleSrc, slugSrc, excerptSrc, seoTitle, seoDesc, seoOg].forEach((el) => {
+    el?.addEventListener("input", syncSeoPreview);
+  });
+  syncSeoPreview();
+}

@@ -6,6 +6,7 @@ use axum::response::{Html, IntoResponse, Response};
 use crate::AppState;
 use crate::error::AppError;
 use crate::import::{self, MAX_WXR_BYTES};
+use crate::kit::{self, MAX_KIT_BYTES};
 use crate::routes::{csrf_ok, current_session, forbidden, see_other};
 use crate::users;
 
@@ -139,4 +140,101 @@ fn render(login: &str, csrf_token: &str, error: &str, notice: &str) -> Result<Re
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;
     Ok(Html(html).into_response())
+}
+
+pub async fn export_kit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) {
+        return Ok(forbidden());
+    }
+    let bytes = kit::export_kit(&state.pool, &state.data_dir).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/zip"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"rustpress-site.rpkit\"",
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+pub async fn import_kit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    mut multipart: Multipart,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) {
+        return Ok(forbidden());
+    }
+    let mut csrf_token = String::new();
+    let mut file_bytes: Option<Vec<u8>> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::Invalid("Could not read the upload.".into()))?
+    {
+        match field.name().unwrap_or("") {
+            "csrf_token" => {
+                csrf_token = field
+                    .text()
+                    .await
+                    .map_err(|_| AppError::Invalid("Could not read the upload.".into()))?;
+            }
+            "file" => {
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|_| AppError::Invalid("Could not read the upload.".into()))?;
+                if bytes.len() > MAX_KIT_BYTES {
+                    return render(
+                        &session.user.login,
+                        &session.csrf_token,
+                        "That site kit exceeds the 50 MB limit.",
+                        "",
+                    );
+                }
+                file_bytes = Some(bytes.to_vec());
+            }
+            _ => {}
+        }
+    }
+    if !csrf_ok(&csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let Some(bytes) = file_bytes else {
+        return render(
+            &session.user.login,
+            &session.csrf_token,
+            "Choose a .rpkit or .zip site kit file.",
+            "",
+        );
+    };
+    match kit::import_kit(&state.pool, &state.data_dir, session.user.id, &bytes).await {
+        Ok(summary) => render(
+            &session.user.login,
+            &session.csrf_token,
+            "",
+            &format!(
+                "Imported site kit: {} post types, {} posts/pages, {} templates, {} media files, and {} redirects.",
+                summary.post_types,
+                summary.posts,
+                summary.templates,
+                summary.media,
+                summary.redirects
+            ),
+        ),
+        Err(AppError::Invalid(msg)) => render(&session.user.login, &session.csrf_token, &msg, ""),
+        Err(err) => Err(err),
+    }
 }

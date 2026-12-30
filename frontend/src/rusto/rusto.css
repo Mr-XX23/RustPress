@@ -539,6 +539,64 @@ body.rusto-body {
   opacity: 0.35;
 }
 
+.rusto-node.is-cms-ghost {
+  opacity: 0.88;
+  pointer-events: none;
+  outline: 1px dashed rgba(16, 185, 129, 0.35);
+}
+
+.rusto-btn-ghost.is-live-cms {
+  border-color: #10b981;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.rusto-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -7px;
+  bottom: 0;
+  width: 14px;
+  z-index: 35;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rusto-col-resizer::before {
+  content: "";
+  width: 4px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(59, 108, 244, 0.45);
+  transition: background 120ms ease, height 120ms ease;
+}
+.rusto-col-resizer:hover::before,
+.rusto-col-resizer:focus-visible::before,
+.rusto-col-resizer.is-dragging::before {
+  background: #3b6cf4;
+  height: 64px;
+}
+.rusto-col-width-tip {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .rusto-node-bar {
   position: absolute;
   top: -26px;

@@ -36,6 +36,7 @@ pub const WIDGETS: &[(&str, &str)] = &[
     ("portfolio", "Portfolio"),
     ("slides", "Slides"),
     ("form", "Form"),
+    ("pledge", "Pledge / Donate"),
     ("price-table", "Price table"),
     ("price-list", "Price list"),
     ("flip-box", "Flip box"),

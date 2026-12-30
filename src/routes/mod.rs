@@ -11,6 +11,7 @@ pub mod passwords;
 pub mod plugins;
 pub mod posts;
 pub mod public;
+pub mod redirects;
 pub mod reset;
 pub mod security;
 pub mod settings;

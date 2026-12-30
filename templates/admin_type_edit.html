@@ -60,6 +60,33 @@
       <input id="tax-{{ taxonomy.slug }}" name="tax_{{ taxonomy.slug }}" value="{{ taxonomy.value }}">
     </div>
     {% endfor %}
+    <fieldset class="seo-panel" data-seo-panel>
+      <legend>SEO &amp; Social Preview</legend>
+      <div class="seo-preview-box">
+        <div class="seo-serp">
+          <span class="seo-serp-url" data-seo-prev-url>/{{ slug }}</span>
+          <strong class="seo-serp-title" data-seo-prev-title>{% if !seo_title.is_empty() %}{{ seo_title }}{% else %}{{ title }}{% endif %}</strong>
+          <p class="seo-serp-desc" data-seo-prev-desc>{% if !seo_description.is_empty() %}{{ seo_description }}{% else %}Search engine snippet preview updates as you type.{% endif %}</p>
+        </div>
+        <img class="seo-og-thumb" data-seo-prev-img src="{% if !seo_og_image.is_empty() %}{{ seo_og_image }}{% else %}{{ featured_preview_url }}{% endif %}" alt=""{% if seo_og_image.is_empty() && featured_preview_url.is_empty() %} hidden{% endif %}>
+      </div>
+      <div class="field">
+        <label for="seo_title">SEO Title <span class="muted">(optional override)</span></label>
+        <input id="seo_title" name="seo_title" value="{{ seo_title }}" maxlength="200" placeholder="Defaults to item title">
+      </div>
+      <div class="field">
+        <label for="seo_description">Meta Description <span class="muted" data-seo-desc-count></span></label>
+        <textarea id="seo_description" name="seo_description" rows="2" maxlength="320" placeholder="Concise 140-160 character summary for Google &amp; social shares">{{ seo_description }}</textarea>
+      </div>
+      <div class="field">
+        <label for="seo_og_image">Open Graph / Social Image URL</label>
+        <div class="cpt-media-field-row">
+          <input id="seo_og_image" name="seo_og_image" value="{{ seo_og_image }}" placeholder="Defaults to Featured Image">
+          <button type="button" class="secondary" data-open-media-picker="seo_og_image" data-picker-mode="url">Pick</button>
+        </div>
+      </div>
+      <label><input type="checkbox" name="seo_noindex" value="1"{% if seo_noindex %} checked{% endif %}> Hide from search engines (noindex)</label>
+    </fieldset>
     <p><button type="submit">Save</button></p>
   </form>
   <dialog class="cpt-media-dialog" id="cpt-media-dialog" data-csrf="{{ csrf_token }}" aria-labelledby="cpt-media-title">

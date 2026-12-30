@@ -4,6 +4,7 @@ import {
   Blocks,
   Code2,
   Copy,
+  Database,
   Download,
   ExternalLink,
   Layers,
@@ -101,6 +102,8 @@ export function Studio({ config }) {
   const [templateName, setTemplateName] = useState("");
   const [savedTemplates, setSavedTemplates] = useState(() => config.savedTemplates || []);
   const [styleClipboard, setStyleClipboard] = useState(null);
+  const [cmsPreview, setCmsPreview] = useState({ collections: {}, activeItem: null });
+  const [livePreview, setLivePreview] = useState(true);
   const [ctxMenu, setCtxMenu] = useState(null);
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
@@ -115,6 +118,21 @@ export function Studio({ config }) {
 
   const docUrl = config.docUrl || `/admin/visual/${config.postId}/document`;
   const exportUrl = config.exportUrl !== undefined ? config.exportUrl : `/admin/visual/${config.postId}/export`;
+  const previewDataUrl = config.previewDataUrl || "/admin/visual/preview-data";
+
+  useEffect(() => {
+    fetch(previewDataUrl)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.collections) {
+          setCmsPreview({
+            collections: data.collections || {},
+            activeItem: data.activeItem || null,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [previewDataUrl]);
 
   useEffect(() => {
     fetch(docUrl)
@@ -364,6 +382,20 @@ export function Studio({ config }) {
     [mutateDoc],
   );
 
+  const handleResizeColumns = useCallback(
+    (leftId, leftWidth, rightId, rightWidth, commitHistory = false) => {
+      mutateDoc((draft) => {
+        const left = findNode(draft.elements, leftId);
+        if (left) left.settings.width = String(Math.round(leftWidth));
+        if (rightId && rightWidth != null) {
+          const right = findNode(draft.elements, rightId);
+          if (right) right.settings.width = String(Math.round(rightWidth));
+        }
+      }, commitHistory);
+    },
+    [mutateDoc],
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e) => {
@@ -372,6 +404,12 @@ export function Studio({ config }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         handleSave();
+      } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === "c" && selectedId && !typing) {
+        e.preventDefault();
+        handleCopyStyle(selectedId);
+      } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === "v" && selectedId && !typing) {
+        e.preventDefault();
+        handlePasteStyle(selectedId);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -395,7 +433,7 @@ export function Studio({ config }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("click", closeCtx);
     };
-  }, [handleSave, handleUndo, handleRedo, handleNodeAction, selectedId]);
+  }, [handleSave, handleUndo, handleRedo, handleNodeAction, handleCopyStyle, handlePasteStyle, selectedId]);
 
   // Live Export code fetch
   const fetchExport = useCallback(
@@ -684,6 +722,15 @@ export function Studio({ config }) {
           </button>
           <button
             type="button"
+            className={`rusto-btn-ghost ${livePreview ? "is-live-cms" : ""}`}
+            title="Toggle Live CMS Data Preview on Canvas"
+            aria-pressed={livePreview}
+            onClick={() => setLivePreview((v) => !v)}
+          >
+            <Database size={13} /> {livePreview ? "Live CMS" : "Tokens"}
+          </button>
+          <button
+            type="button"
             className="rusto-btn-ghost"
             title="Play animations on canvas"
             onClick={() => setAnimTick((t) => t + 1)}
@@ -961,8 +1008,13 @@ export function Studio({ config }) {
             zoom={zoom}
             animTick={animTick}
             iconMap={iconMap}
+            cmsPreview={livePreview ? cmsPreview : null}
+            hasCopiedStyle={Boolean(styleClipboard)}
             onSelect={setSelectedId}
             onSetState={setActiveState}
+            onCopyStyle={handleCopyStyle}
+            onPasteStyle={handlePasteStyle}
+            onResizeColumns={handleResizeColumns}
             onQuickText={(id, val) =>
               mutateDoc((draft) => {
                 const n = findNode(draft.elements, id);

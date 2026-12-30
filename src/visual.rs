@@ -353,6 +353,40 @@ async fn load_collections(
     Ok(collections)
 }
 
+pub async fn preview_data(
+    pool: &Pool,
+    post_id: Option<i64>,
+    template_kind: Option<&str>,
+) -> Result<serde_json::Value, AppError> {
+    let style = settings::get_raw(pool, "permalink_style")
+        .await
+        .unwrap_or_else(|_| "slug".into());
+    let collections = load_collections(pool, &style).await?;
+    let mut active_item = None;
+    if let Some(id) = post_id
+        && id > 0
+        && let Some(post) = content::find_by_id(pool, id).await?
+    {
+        active_item = Some(build_collection_item(pool, &post, &style).await?);
+    }
+    if active_item.is_none()
+        && let Some(kind) = template_kind
+    {
+        let target_type = kind.strip_prefix("single:").or(match kind {
+            "single" => Some("post"),
+            "page" => Some("page"),
+            _ => None,
+        });
+        if let Some(pt) = target_type {
+            active_item = collections.get(pt).and_then(|v| v.first().cloned());
+        }
+    }
+    Ok(serde_json::json!({
+        "collections": collections,
+        "activeItem": active_item,
+    }))
+}
+
 pub async fn list_templates_full(
     pool: &Pool,
 ) -> Result<Vec<(i64, String, String, String)>, AppError> {
@@ -669,7 +703,7 @@ pub async fn list_templates(pool: &Pool) -> Result<Vec<(i64, String, String)>, A
     Ok(rows)
 }
 
-pub async fn save_form(pool: &Pool, post_id: i64, payload: &str) -> Result<(), AppError> {
+pub async fn save_form(pool: &Pool, post_id: i64, payload: &str) -> Result<i64, AppError> {
     if payload.len() > 8_000 {
         return Err(AppError::Invalid("That form is too large.".into()));
     }
@@ -682,7 +716,10 @@ pub async fn save_form(pool: &Pool, post_id: i64, payload: &str) -> Result<(), A
     .bind(&now)
     .execute(pool)
     .await?;
-    Ok(())
+    let id: i64 = sqlx::query_scalar("SELECT MAX(id) FROM visual_form_entries")
+        .fetch_one(pool)
+        .await?;
+    Ok(id)
 }
 
 pub async fn list_forms(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppError> {
@@ -692,6 +729,414 @@ pub async fn list_forms(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppEr
     .fetch_all(pool)
     .await
     .map_err(Into::into)
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FormSettings {
+    pub notify_email: String,
+    pub webhook_url: String,
+    pub stripe_secret_key: String,
+}
+
+pub async fn load_form_settings(pool: &Pool) -> Result<FormSettings, AppError> {
+    Ok(FormSettings {
+        notify_email: settings::get_raw(pool, "visual_form_notify_email")
+            .await
+            .unwrap_or_default(),
+        webhook_url: settings::get_raw(pool, "visual_form_webhook_url")
+            .await
+            .unwrap_or_default(),
+        stripe_secret_key: settings::get_raw(pool, "visual_stripe_secret_key")
+            .await
+            .unwrap_or_default(),
+    })
+}
+
+pub async fn save_form_settings(
+    pool: &Pool,
+    notify_email: &str,
+    webhook_url: &str,
+    stripe_secret_key: &str,
+) -> Result<(), AppError> {
+    let email = notify_email.trim();
+    if !email.is_empty() && (!email.contains('@') || email.len() > 200) {
+        return Err(AppError::Invalid(
+            "Enter a valid notification email.".into(),
+        ));
+    }
+    let hook = webhook_url.trim();
+    if !hook.is_empty()
+        && ((!hook.starts_with("https://") && !hook.starts_with("http://")) || hook.len() > 500)
+    {
+        return Err(AppError::Invalid(
+            "Webhook URL must start with http:// or https://.".into(),
+        ));
+    }
+    let stripe = stripe_secret_key.trim();
+    if stripe.len() > 300 {
+        return Err(AppError::Invalid("Stripe secret key is too long.".into()));
+    }
+    settings::put_raw(pool, "visual_form_notify_email", email).await?;
+    settings::put_raw(pool, "visual_form_webhook_url", hook).await?;
+    if !stripe.is_empty() {
+        settings::put_raw(pool, "visual_stripe_secret_key", stripe).await?;
+    }
+    Ok(())
+}
+
+pub async fn notify_form_submission(
+    pool: &Pool,
+    entry_id: i64,
+    post_id: i64,
+    element_id: &str,
+    payload: &str,
+) {
+    let Ok(cfg) = load_form_settings(pool).await else {
+        return;
+    };
+    if !cfg.notify_email.is_empty()
+        && let Ok(mail_cfg) = settings::mail(pool).await
+        && mail_cfg.enabled()
+    {
+        let body = format!(
+            "New Rusto form submission #{entry_id} (post #{post_id}, widget {element_id}):\n\n{payload}\n"
+        );
+        if let Err(err) = crate::mail::send_text(
+            &mail_cfg,
+            &cfg.notify_email,
+            &format!("New form submission #{entry_id}"),
+            body,
+        )
+        .await
+        {
+            tracing::warn!(%err, "form notification email failed");
+        }
+    }
+    if !cfg.webhook_url.is_empty() {
+        let url = cfg.webhook_url.clone();
+        let mut fields = BTreeMap::new();
+        for line in payload.lines() {
+            if let Some((k, v)) = line.split_once(':') {
+                fields.insert(k.trim().to_string(), v.trim().to_string());
+            }
+        }
+        let json_body = serde_json::json!({
+            "event": "form.submitted",
+            "entry_id": entry_id,
+            "post_id": post_id,
+            "element_id": element_id,
+            "fields": fields,
+            "raw": payload,
+        });
+        tokio::spawn(async move {
+            let client = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(8))
+                .build();
+            if let Ok(client) = client
+                && let Err(err) = client.post(&url).json(&json_body).send().await
+            {
+                tracing::warn!(%err, webhook = %url, "form webhook dispatch failed");
+            }
+        });
+    }
+}
+
+fn csv_cell(raw: &str) -> String {
+    let trimmed = raw.trim_start();
+    let safe = if trimmed.starts_with(['=', '+', '-', '@']) {
+        format!("'{raw}")
+    } else {
+        raw.to_string()
+    };
+    format!("\"{}\"", safe.replace('"', "\"\""))
+}
+
+pub async fn export_forms_csv(pool: &Pool) -> Result<String, AppError> {
+    let rows = sqlx::query_as::<_, (i64, i64, String, String)>(
+        "SELECT id, COALESCE(post_id, 0), payload, created_at FROM visual_form_entries ORDER BY id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut out = String::from("id,post_id,created_at,payload\r\n");
+    for (id, post_id, payload, created_at) in rows {
+        out.push_str(&format!(
+            "{id},{post_id},{},{}\r\n",
+            csv_cell(&created_at),
+            csv_cell(&payload)
+        ));
+    }
+    Ok(out)
+}
+
+#[derive(Clone, Debug)]
+pub struct Pledge {
+    pub id: i64,
+    pub post_id: i64,
+    pub post_title: String,
+    pub donor_name: String,
+    pub donor_email: String,
+    pub amount_display: String,
+    pub status: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct PledgeOutcome {
+    pub pledge_id: i64,
+    pub amount_dollars: u64,
+    pub new_raised: Option<String>,
+    pub new_pct: Option<u8>,
+    pub checkout_url: Option<String>,
+}
+
+pub fn parse_money_dollars(raw: &str) -> u64 {
+    let digits: String = raw
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    digits.parse::<u64>().unwrap_or(0)
+}
+
+pub fn format_money_dollars(amount: u64) -> String {
+    let s = amount.to_string();
+    let mut grouped = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    format!("$ {}", grouped.chars().rev().collect::<String>())
+}
+
+pub struct PledgeInput<'a> {
+    pub public_url: &'a str,
+    pub post_id: i64,
+    pub donor_name: &'a str,
+    pub donor_email: &'a str,
+    pub amount_dollars: u64,
+    pub note: &'a str,
+    pub payment_mode: &'a str,
+}
+
+pub async fn record_pledge(pool: &Pool, input: PledgeInput<'_>) -> Result<PledgeOutcome, AppError> {
+    let public_url = input.public_url;
+    let post_id = input.post_id;
+    let donor_name = input.donor_name.trim();
+    let donor_email = input.donor_email.trim();
+    let amount_dollars = input.amount_dollars;
+    let note = input.note.trim();
+    let payment_mode = input.payment_mode;
+    if donor_name.is_empty() || donor_name.len() > 120 {
+        return Err(AppError::Invalid("Enter your name.".into()));
+    }
+    if !donor_email.contains('@') || donor_email.len() > 200 {
+        return Err(AppError::Invalid("Enter a valid email address.".into()));
+    }
+    if amount_dollars == 0 || amount_dollars > 1_000_000 {
+        return Err(AppError::Invalid(
+            "Enter a pledge amount between $1 and $1,000,000.".into(),
+        ));
+    }
+    let amount_cents = (amount_dollars as i64) * 100;
+    let now = crate::auth::now_rfc3339()?;
+
+    let mut checkout_url = None;
+    let status = if payment_mode == "stripe" {
+        let cfg = load_form_settings(pool).await?;
+        if !cfg.stripe_secret_key.is_empty() {
+            let title = if post_id > 0 {
+                content::find_by_id(pool, post_id)
+                    .await?
+                    .map(|p| p.title)
+                    .unwrap_or_else(|| "Campaign Pledge".into())
+            } else {
+                "Campaign Pledge".into()
+            };
+            checkout_url = Some(
+                create_stripe_checkout(
+                    &cfg.stripe_secret_key,
+                    public_url,
+                    post_id,
+                    &title,
+                    amount_cents,
+                    donor_email,
+                )
+                .await?,
+            );
+            "pending"
+        } else {
+            "completed"
+        }
+    } else {
+        "completed"
+    };
+
+    sqlx::query(
+        "INSERT INTO visual_pledges (post_id, donor_name, donor_email, amount_cents, currency, status, note, created_at)
+         VALUES ($1, $2, $3, $4, 'USD', $5, $6, $7)",
+    )
+    .bind(post_id)
+    .bind(donor_name)
+    .bind(donor_email)
+    .bind(amount_cents)
+    .bind(status)
+    .bind(note)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    let pledge_id: i64 = sqlx::query_scalar("SELECT MAX(id) FROM visual_pledges")
+        .fetch_one(pool)
+        .await?;
+
+    let mut new_raised = None;
+    let mut new_pct = None;
+    if status == "completed"
+        && post_id > 0
+        && let Some(post) = content::find_by_id(pool, post_id).await?
+        && !matches!(post.post_type.as_str(), "post" | "page")
+    {
+        let fields = crate::types::fields_for(pool, &post.post_type, Some(post.id)).await?;
+        if let Some(raised_field) = fields.iter().find(|f| f.key == "raised") {
+            let prev = parse_money_dollars(&raised_field.value);
+            let next_total = prev.saturating_add(amount_dollars);
+            let formatted = format_money_dollars(next_total);
+            crate::types::save_meta(pool, post.id, "raised", &formatted).await?;
+            new_raised = Some(formatted);
+
+            if let Some(pct_field) = fields.iter().find(|f| f.key == "pct") {
+                let goal_dollars = fields
+                    .iter()
+                    .find(|f| f.key == "goal")
+                    .map(|f| parse_money_dollars(&f.value))
+                    .filter(|g| *g > 0)
+                    .unwrap_or_else(|| {
+                        let prev_pct = pct_field.value.trim().parse::<u64>().unwrap_or(0);
+                        if prev > 0 && prev_pct > 0 {
+                            (prev * 100) / prev_pct
+                        } else {
+                            20_000
+                        }
+                    });
+                let computed = ((next_total * 100) / goal_dollars.max(1)).min(100) as u8;
+                crate::types::save_meta(pool, post.id, "pct", &computed.to_string()).await?;
+                new_pct = Some(computed);
+            }
+        }
+    }
+
+    let summary_payload = format!(
+        "type: pledge\namount: ${amount_dollars}\ndonor_name: {donor_name}\ndonor_email: {donor_email}\nstatus: {status}\nnote: {note}"
+    );
+    if let Ok(entry_id) = save_form(pool, post_id, &summary_payload).await {
+        notify_form_submission(pool, entry_id, post_id, "pledge", &summary_payload).await;
+    }
+
+    Ok(PledgeOutcome {
+        pledge_id,
+        amount_dollars,
+        new_raised,
+        new_pct,
+        checkout_url,
+    })
+}
+
+async fn create_stripe_checkout(
+    secret_key: &str,
+    public_url: &str,
+    post_id: i64,
+    title: &str,
+    amount_cents: i64,
+    donor_email: &str,
+) -> Result<String, AppError> {
+    let base = public_url.trim_end_matches('/');
+    let success = format!("{base}/?pledge=success&post_id={post_id}");
+    let cancel = format!("{base}/?pledge=cancelled&post_id={post_id}");
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| AppError::Config(format!("http client: {e}")))?;
+    let params = [
+        ("mode", "payment".to_string()),
+        ("success_url", success),
+        ("cancel_url", cancel),
+        ("customer_email", donor_email.to_string()),
+        ("line_items[0][quantity]", "1".to_string()),
+        ("line_items[0][price_data][currency]", "usd".to_string()),
+        (
+            "line_items[0][price_data][unit_amount]",
+            amount_cents.to_string(),
+        ),
+        (
+            "line_items[0][price_data][product_data][name]",
+            format!("Support: {title}"),
+        ),
+    ];
+    let resp = client
+        .post("https://api.stripe.com/v1/checkout/sessions")
+        .bearer_auth(secret_key)
+        .form(&params)
+        .send()
+        .await
+        .map_err(|e| AppError::Config(format!("Stripe request failed: {e}")))?;
+    let body: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| AppError::Config(format!("Stripe response invalid: {e}")))?;
+    body.get("url")
+        .and_then(|v| v.as_str())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| {
+            let msg = body
+                .pointer("/error/message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Stripe checkout could not be created.");
+            AppError::Invalid(msg.into())
+        })
+}
+
+pub async fn list_pledges(pool: &Pool) -> Result<Vec<Pledge>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, i64, String, String, String, i64, String, String, String)>(
+        "SELECT pl.id, pl.post_id, COALESCE(p.title, 'General Campaign'), pl.donor_name, pl.donor_email,
+                pl.amount_cents, pl.status, pl.note, pl.created_at
+         FROM visual_pledges pl
+         LEFT JOIN posts p ON p.id = pl.post_id
+         ORDER BY pl.id DESC LIMIT 50",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                id,
+                post_id,
+                post_title,
+                donor_name,
+                donor_email,
+                cents,
+                status,
+                note,
+                created_at,
+            )| {
+                Pledge {
+                    id,
+                    post_id,
+                    post_title,
+                    donor_name,
+                    donor_email,
+                    amount_display: format_money_dollars((cents.max(0) / 100) as u64),
+                    status,
+                    note,
+                    created_at,
+                }
+            },
+        )
+        .collect())
 }
 
 pub fn skip_wasm(plugin: &plugins::Plugin) -> bool {

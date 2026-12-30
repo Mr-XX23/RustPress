@@ -543,6 +543,99 @@ document.querySelectorAll("form[data-ve-form]").forEach((form) => {
   });
 });
 
+// Live Pledge / Donation Form Runtime (/visual/pledge + optional Stripe Checkout)
+document.querySelectorAll("form[data-ve-pledge]").forEach((form) => {
+  const amtInput = form.querySelector('input[name="amount"]');
+  const submitBtn = form.querySelector("[data-pledge-submit]");
+  const status = form.querySelector(".ve-form-status");
+  const prefix = form.getAttribute("data-btn-prefix") || "Fund";
+  const presets = [...form.querySelectorAll("[data-pledge-preset]")];
+
+  const syncLabel = () => {
+    const val = Math.max(1, Math.round(Number(amtInput?.value || 0)));
+    if (submitBtn && Number.isFinite(val)) {
+      submitBtn.textContent = `${prefix} $${val.toLocaleString()} Now`;
+    }
+    presets.forEach((btn) => {
+      const active = Number(btn.getAttribute("data-pledge-preset")) === val;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  };
+
+  presets.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (amtInput) amtInput.value = btn.getAttribute("data-pledge-preset") || "50";
+      syncLabel();
+    });
+  });
+  amtInput?.addEventListener("input", syncLabel);
+  syncLabel();
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (submitBtn) submitBtn.disabled = true;
+    if (status) {
+      status.hidden = true;
+      status.classList.remove("is-error");
+    }
+    try {
+      const body = new URLSearchParams();
+      new FormData(form).forEach((val, key) => {
+        body.append(key, typeof val === "string" ? val : "");
+      });
+      const res = await fetch(form.getAttribute("action") || "/visual/pledge", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: body.toString(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
+        return;
+      }
+      if (data.new_raised) {
+        document.querySelectorAll(".ve-widget h1, .ve-widget h2, .ve-widget h3, .ve-widget p, [data-pledge-raised]").forEach((el) => {
+          const txt = el.textContent || "";
+          if (el.hasAttribute("data-pledge-raised") || /^\$\s?[\d,]+/.test(txt.trim())) {
+            if (!el.closest("[data-collection]")) {
+              el.textContent = data.new_raised;
+            }
+          } else if (txt.includes("Total Raised $") && !el.closest("[data-collection]")) {
+            el.textContent = `Total Raised ${data.new_raised}`;
+          }
+        });
+      }
+      if (typeof data.new_pct === "number") {
+        document.querySelectorAll(".ve-progress-fill").forEach((bar) => {
+          if (!bar.closest("[data-collection]")) {
+            bar.className = `ve-progress-fill ve-pct-${Math.min(100, Math.max(0, data.new_pct))}`;
+          }
+        });
+      }
+      const customMsg = form.getAttribute("data-success-msg");
+      if (status) {
+        status.textContent = customMsg || data.message || "Thank you for backing this project!";
+        status.hidden = false;
+      }
+      form.reset();
+      syncLabel();
+    } catch (err) {
+      if (status) {
+        status.textContent = err?.message || "Could not process pledge right now. Please try again.";
+        status.classList.add("is-error");
+        status.hidden = false;
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+});
+
 // Dynamic Active Navigation Highlighting in Global Header
 (() => {
   const header = document.querySelector(".ve-global-header");

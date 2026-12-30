@@ -58,6 +58,10 @@ struct TypeEditTemplate {
     media_images: Vec<crate::media::Media>,
     fields: Vec<Field>,
     taxonomies: Vec<TaxField>,
+    seo_title: String,
+    seo_description: String,
+    seo_og_image: String,
+    seo_noindex: bool,
     error: String,
 }
 
@@ -302,6 +306,11 @@ async fn edit_form(
     } else {
         String::new()
     };
+    let seo_meta = if let Some(pid) = id {
+        crate::seo::load(&state.pool, pid).await?
+    } else {
+        crate::seo::SeoMeta::default()
+    };
     let html = TypeEditTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
@@ -335,6 +344,10 @@ async fn edit_form(
         media_images,
         fields: types::fields_for(&state.pool, slug, id).await?,
         taxonomies,
+        seo_title: seo_meta.title,
+        seo_description: seo_meta.description,
+        seo_og_image: seo_meta.og_image,
+        seo_noindex: seo_meta.noindex,
         error: error.to_string(),
     }
     .render()
@@ -412,6 +425,17 @@ async fn save_item(
                 let value = form.get(&key).map(String::as_str).unwrap_or("");
                 types::save_taxonomy_terms(&state.pool, saved_id, &taxonomy.slug, value).await?;
             }
+            let _ = crate::seo::save(
+                &state.pool,
+                saved_id,
+                &crate::seo::SeoMeta {
+                    title: form.get("seo_title").cloned().unwrap_or_default(),
+                    description: form.get("seo_description").cloned().unwrap_or_default(),
+                    og_image: form.get("seo_og_image").cloned().unwrap_or_default(),
+                    noindex: form.get("seo_noindex").map(String::as_str) == Some("1"),
+                },
+            )
+            .await;
             Ok(see_other(&format!("/admin/types/{slug}")))
         }
         Err(AppError::Invalid(msg)) => edit_form(state, headers, slug, id, &msg).await,

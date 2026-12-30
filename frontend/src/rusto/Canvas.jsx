@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, Lock, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Clipboard, ClipboardPaste, Copy, Lock, Plus, Trash2 } from "lucide-react";
 import {
   canAcceptChildren,
   nodeLabel,
@@ -7,6 +7,42 @@ import {
   splitWidgetStyle,
   styleToCssObject,
 } from "./schema.js";
+
+function interpolateItem(raw, item) {
+  if (!raw || !item || !String(raw).includes("{{")) return raw || "";
+  let out = String(raw)
+    .replaceAll("{{title}}", item.title || "")
+    .replaceAll("{{excerpt}}", item.excerpt || "")
+    .replaceAll("{{href}}", item.href || "")
+    .replaceAll("{{slug}}", item.slug || "")
+    .replaceAll("{{type}}", item.post_type || "")
+    .replaceAll("{{date}}", item.date || "")
+    .replaceAll("{{image}}", item.image || "");
+  const fields = item.fields || {};
+  for (const [k, v] of Object.entries(fields)) {
+    const token = `{{field.${k}}}`;
+    if (out.includes(token)) out = out.replaceAll(token, v || "");
+  }
+  return out;
+}
+
+function resolveDynamic(node, key, activeItem) {
+  const s = node.settings || {};
+  const binding = s.dynamic || "";
+  if (activeItem) {
+    if (binding === "item_title" || binding === "post_title") return activeItem.title || "";
+    if (binding === "item_excerpt" || binding === "post_excerpt") return activeItem.excerpt || "";
+    if (binding === "item_href") return activeItem.href || "";
+    if (binding === "item_slug") return activeItem.slug || "";
+    if (binding === "item_type") return activeItem.post_type || "";
+    if (binding === "item_date") return activeItem.date || "";
+    if (binding === "item_image") return activeItem.image || "";
+    if (binding.startsWith("field:")) {
+      return activeItem.fields?.[binding.slice(6)] || "";
+    }
+  }
+  return interpolateItem(s[key] || "", activeItem);
+}
 
 function LucideSvg({ name, size = 18, iconMap }) {
   const svgInner = iconMap?.[name] || iconMap?.sparkles || '<circle cx="12" cy="12" r="5" />';
@@ -72,7 +108,7 @@ function InlineText({ value, onCommit, tag = "span", className = "" }) {
   );
 }
 
-function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
+function WidgetView({ node, innerStyle, iconMap, activeItem, onQuickText, onQuickBody }) {
   const s = node.settings || {};
   if (s.global_id) {
     return (
@@ -82,8 +118,12 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
       </div>
     );
   }
-  const text = s.text || "";
-  const body = s.body || "";
+  const text = resolveDynamic(node, "text", activeItem);
+  const body = resolveDynamic(node, "body", activeItem);
+  const resolvedSrc =
+    node.widget === "featured-image" && activeItem?.image
+      ? activeItem.image
+      : interpolateItem(s.src || "", activeItem);
 
   switch (node.widget) {
     case "heading": {
@@ -171,7 +211,8 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
       );
     }
     case "avatar": {
-      const initials = (s.initials || (text[0] || "U").toUpperCase()).slice(0, 2);
+      const rawInit = interpolateItem(s.initials || "", activeItem);
+      const initials = (rawInit || (text[0] || "U").toUpperCase()).slice(0, 2);
       return (
         <div className="ve-avatar-row">
           <span className="ve-avatar-circle" style={{ background: s.bg || "#eef0fc", color: s.color || "#3e4fd4" }}>
@@ -202,20 +243,33 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
     case "image":
     case "featured-image":
     case "site-logo":
-      return s.src ? (
-        <img src={s.src} alt={s.alt || ""} className="rusto-w-img" />
+      return resolvedSrc ? (
+        <img src={resolvedSrc} alt={interpolateItem(s.alt || "", activeItem)} className="rusto-w-img" />
       ) : (
         <div className="rusto-img-placeholder">Image — select from Media Picker in Inspector</div>
       );
+    case "post-title":
+    case "page-title":
+      return <h1 className="rusto-w-heading">{activeItem?.title || "Post Title (Live CMS)"}</h1>;
+    case "post-excerpt":
+      return <p>{activeItem?.excerpt || "Post excerpt preview from live CMS."}</p>;
+    case "post-content":
+      return (
+        <div className="ve-text">
+          <p>{activeItem?.excerpt || "Full post Markdown body renders here on the live page."}</p>
+        </div>
+      );
+    case "author-box":
+      return <p className="ve-author">{activeItem?.fields?.author || "Author Name"}</p>;
     case "card":
       return (
         <div className="ve-card">
-          {s.src ? <img src={s.src} alt={text} /> : null}
+          {resolvedSrc ? <img src={resolvedSrc} alt={text} /> : null}
           <h3>
             <InlineText value={text || "Card Title"} onCommit={onQuickText} />
           </h3>
           {body ? <InlineText tag="p" value={body} onCommit={onQuickBody} /> : null}
-          {s.label ? <span className="ve-button">{s.label}</span> : null}
+          {s.label ? <span className="ve-button">{interpolateItem(s.label, activeItem)}</span> : null}
         </div>
       );
     case "app-bar":
@@ -307,15 +361,17 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
         </div>
       );
     case "progress": {
-      const val = Math.min(100, Math.max(0, Number(s.number || 70)));
+      const rawNum = interpolateItem(s.number || "70", activeItem);
+      const val = Math.min(100, Math.max(0, Number(rawNum) || 0));
       const fill = s.fill_color || "var(--rusto-primary, #3e4fd4)";
       const track = s.track_color || "#e1e3ee";
+      const rightLabel = interpolateItem(s.label_right || "", activeItem);
       return (
         <div className="ve-progress">
-          {text || s.label_right ? (
+          {text || rightLabel ? (
             <div className="ve-progress-head">
               <span>{text}</span>
-              <span>{s.label_right || ""}</span>
+              <span>{rightLabel}</span>
             </div>
           ) : null}
           <div className="ve-progress-track" style={{ background: track }}>
@@ -358,7 +414,33 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
               </div>
             );
           })}
-          <span className="ve-button">Send</span>
+          <span className="ve-button">{s.label || "Send"}</span>
+        </div>
+      );
+    }
+    case "pledge": {
+      const amounts = (s.items || "25,50,100,250")
+        .split(/[,\s]+/)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      return (
+        <div className="ve-form ve-pledge-form">
+          <div className="ve-pledge-presets">
+            {amounts.map((amt, i) => (
+              <span key={i} className={`ve-pledge-chip ${i === 1 ? "is-active" : ""}`}>
+                ${amt}
+              </span>
+            ))}
+          </div>
+          <div className="ve-input-field">
+            <span>Supporter Name</span>
+            <input type="text" readOnly placeholder="Alex Gurung" />
+          </div>
+          <div className="ve-input-field">
+            <span>Email</span>
+            <input type="email" readOnly placeholder="alex@example.com" />
+          </div>
+          <span className="ve-button ve-btn-primary">{s.label || `Fund $${amounts[1] || amounts[0] || "50"} Now`}</span>
         </div>
       );
     }
@@ -380,17 +462,26 @@ function CanvasNode({
   animTick,
   dragOverId,
   iconMap,
+  cmsPreview,
+  activeItem,
+  previewGhost = false,
+  nextSiblingColumn = null,
+  hasCopiedStyle,
   onSelect,
   onQuickText,
   onQuickBody,
   onAction,
+  onCopyStyle,
+  onPasteStyle,
+  onResizeColumns,
   onContextMenuNode,
   onDragStartNode,
   onDragOverNode,
   onDropNode,
 }) {
   const nodeRef = useRef(null);
-  const isSelected = selectedId === node.id;
+  const [resizingWidth, setResizingWidth] = useState(null);
+  const isSelected = !previewGhost && selectedId === node.id;
   const effStyle = resolveEffectiveStyle(node, device, activeState);
   const isHidden = effStyle.hide === "yes";
   const { outer: outerMap, inner: innerMap } =
@@ -447,11 +538,61 @@ function CanvasNode({
     `rusto-kind-${node.kind}`,
     isSelected ? "is-selected" : "",
     isHidden ? "is-hidden-bp" : "",
+    previewGhost ? "is-cms-ghost" : "",
     dragOverId === node.id ? "is-drop-target" : "",
     motionClasses,
   ]
     .filter(Boolean)
     .join(" ");
+
+  const startColumnResize = (e) => {
+    if (e.button !== 0 || !nextSiblingColumn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    const rowEl = nodeRef.current?.closest(".ve-row");
+    const rowWidth = rowEl?.getBoundingClientRect().width || 1000;
+    const startX = e.clientX;
+    const leftStart = Number(node.settings?.width || 50);
+    const rightStart = Number(nextSiblingColumn.settings?.width || 50);
+    const total = Math.max(30, leftStart + rightStart);
+    handle.setPointerCapture(e.pointerId);
+    let latestLeft = leftStart;
+    let latestRight = rightStart;
+
+    const onMove = (ev) => {
+      if (!handle.hasPointerCapture(ev.pointerId)) return;
+      const deltaPct = ((ev.clientX - startX) / rowWidth) * 100;
+      latestLeft = Math.round(Math.max(15, Math.min(total - 15, leftStart + deltaPct)));
+      latestRight = Math.round(total - latestLeft);
+      setResizingWidth(latestLeft);
+      onResizeColumns?.(node.id, latestLeft, nextSiblingColumn.id, latestRight, false);
+    };
+    const onEnd = () => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("lostpointercapture", onEnd);
+      handle.removeEventListener("pointerup", onEnd);
+      setResizingWidth(null);
+      if (latestLeft !== leftStart) {
+        onResizeColumns?.(node.id, latestLeft, nextSiblingColumn.id, latestRight, true);
+      }
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("lostpointercapture", onEnd);
+    handle.addEventListener("pointerup", onEnd);
+  };
+
+  const nudgeColumnWidth = (e) => {
+    if (!nextSiblingColumn || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const leftStart = Number(node.settings?.width || 50);
+    const rightStart = Number(nextSiblingColumn.settings?.width || 50);
+    const total = Math.max(30, leftStart + rightStart);
+    const step = e.key === "ArrowRight" ? 5 : -5;
+    const nextLeft = Math.max(15, Math.min(total - 15, leftStart + step));
+    onResizeColumns?.(node.id, nextLeft, nextSiblingColumn.id, total - nextLeft, true);
+  };
 
   const handleDragStart = (e) => {
     e.stopPropagation();
@@ -496,6 +637,14 @@ function CanvasNode({
       <button type="button" title="Duplicate (Ctrl+D)" onClick={() => onAction("duplicate", node.id)}>
         <Copy size={12} />
       </button>
+      <button type="button" title="Copy Style (Ctrl+Alt+C)" onClick={() => onCopyStyle?.(node.id)}>
+        <Clipboard size={12} />
+      </button>
+      {hasCopiedStyle ? (
+        <button type="button" title="Paste Style (Ctrl+Alt+V)" onClick={() => onPasteStyle?.(node.id)}>
+          <ClipboardPaste size={12} />
+        </button>
+      ) : null}
       {canAcceptChildren(node) ? (
         <button type="button" title="Add text inside" onClick={() => onAction("add-child", node.id)}>
           <Plus size={12} />
@@ -507,28 +656,42 @@ function CanvasNode({
     </div>
   ) : null;
 
-  const renderChildren = () =>
+  const renderChildren = (childActiveItem = activeItem, ghost = previewGhost) =>
     node.children.length > 0 ? (
-      node.children.map((child) => (
-        <CanvasNode
-          key={`${child.id}-${animTick}`}
-          node={child}
-          selectedId={selectedId}
-          device={device}
-          activeState={activeState}
-          animTick={animTick}
-          dragOverId={dragOverId}
-          iconMap={iconMap}
-          onSelect={onSelect}
-          onQuickText={onQuickText}
-          onQuickBody={onQuickBody}
-          onAction={onAction}
-          onContextMenuNode={onContextMenuNode}
-          onDragStartNode={onDragStartNode}
-          onDragOverNode={onDragOverNode}
-          onDropNode={onDropNode}
-        />
-      ))
+      node.children.map((child, idx) => {
+        const nextCol =
+          !ghost && node.kind === "section" && child.kind === "column" && node.children[idx + 1]?.kind === "column"
+            ? node.children[idx + 1]
+            : null;
+        return (
+          <CanvasNode
+            key={`${child.id}-${animTick}-${ghost ? "g" : "e"}`}
+            node={child}
+            selectedId={selectedId}
+            device={device}
+            activeState={activeState}
+            animTick={animTick}
+            dragOverId={dragOverId}
+            iconMap={iconMap}
+            cmsPreview={cmsPreview}
+            activeItem={childActiveItem}
+            previewGhost={ghost}
+            nextSiblingColumn={nextCol}
+            hasCopiedStyle={hasCopiedStyle}
+            onSelect={onSelect}
+            onQuickText={onQuickText}
+            onQuickBody={onQuickBody}
+            onAction={onAction}
+            onCopyStyle={onCopyStyle}
+            onPasteStyle={onPasteStyle}
+            onResizeColumns={onResizeColumns}
+            onContextMenuNode={onContextMenuNode}
+            onDragStartNode={onDragStartNode}
+            onDragOverNode={onDragOverNode}
+            onDropNode={onDropNode}
+          />
+        );
+      })
     ) : (
       <div className="rusto-empty-slot">Drop widget here or click from Elements</div>
     );
@@ -558,29 +721,61 @@ function CanvasNode({
   if (node.kind === "container" || node.kind === "column") {
     const role = node.settings?.role || "";
     const collection = node.settings?.collection || "";
+    const liveItems =
+      collection && cmsPreview?.collections?.[collection]
+        ? cmsPreview.collections[collection].slice(0, Math.min(4, Number(node.settings?.limit || 12)))
+        : [];
+    const primaryItem = liveItems.length > 0 ? liveItems[0] : activeItem;
     return (
       <div
         ref={nodeRef}
         className={`${wrapperClass} ${node.kind === "container" ? "ve-container" : "ve-column"}`}
         style={inlineStyle}
-        draggable={!node.locked}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        onContextMenu={handleContextMenu}
+        draggable={!node.locked && !previewGhost}
+        onDragStart={previewGhost ? undefined : handleDragStart}
+        onDragOver={previewGhost ? undefined : handleDragOver}
+        onDrop={previewGhost ? undefined : handleDrop}
+        onContextMenu={previewGhost ? undefined : handleContextMenu}
         onClick={(e) => {
+          if (previewGhost) return;
           e.stopPropagation();
           onSelect(node.id);
         }}
       >
         {toolbar}
-        {role || collection ? (
+        {!previewGhost && (role || collection) ? (
           <div className="rusto-global-pill">
             {role ? <span className="rusto-widget-chip">{role} · #{node.id}</span> : null}
-            {collection ? <span className="rusto-widget-chip">CMS Loop: {collection}</span> : null}
+            {collection ? (
+              <span className="rusto-widget-chip">
+                {liveItems.length > 0
+                  ? `Live CMS: ${collection} (${cmsPreview.collections[collection].length} records)`
+                  : `CMS Loop: ${collection}`}
+              </span>
+            ) : null}
           </div>
         ) : null}
-        {renderChildren()}
+        {renderChildren(primaryItem, previewGhost)}
+        {!previewGhost && liveItems.length > 1
+          ? liveItems.slice(1).map((item, idx) => (
+              <React.Fragment key={`${node.id}-cms-${idx}`}>
+                {renderChildren(item, true)}
+              </React.Fragment>
+            ))
+          : null}
+        {node.kind === "column" && nextSiblingColumn && device !== "mobile" && !previewGhost ? (
+          <button
+            type="button"
+            className={`rusto-col-resizer ${resizingWidth != null ? "is-dragging" : ""}`}
+            aria-label={`Resize column width (${node.settings?.width || 50}%). Drag or use Left and Right arrow keys.`}
+            title="Drag to resize column width"
+            onPointerDown={startColumnResize}
+            onKeyDown={nudgeColumnWidth}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {resizingWidth != null ? <span className="rusto-col-width-tip">{resizingWidth}%</span> : null}
+          </button>
+        ) : null}
       </div>
     );
   }
@@ -591,12 +786,13 @@ function CanvasNode({
       className={`${wrapperClass} ve-widget`}
       data-widget={node.widget}
       style={inlineStyle}
-      draggable={!node.locked}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
-      onContextMenu={handleContextMenu}
+      draggable={!node.locked && !previewGhost}
+      onDragStart={previewGhost ? undefined : handleDragStart}
+      onDragOver={previewGhost ? undefined : handleDragOver}
+      onDrop={previewGhost ? undefined : handleDrop}
+      onContextMenu={previewGhost ? undefined : handleContextMenu}
       onClick={(e) => {
+        if (previewGhost) return;
         e.stopPropagation();
         onSelect(node.id);
       }}
@@ -606,6 +802,7 @@ function CanvasNode({
         node={node}
         innerStyle={innerStyle}
         iconMap={iconMap}
+        activeItem={activeItem}
         onQuickText={(val) => onQuickText(node.id, val)}
         onQuickBody={(val) => onQuickBody(node.id, val)}
       />
@@ -622,11 +819,16 @@ export function Canvas({
   zoom,
   animTick,
   iconMap,
+  cmsPreview,
+  hasCopiedStyle,
   onSelect,
   onSetState,
   onQuickText,
   onQuickBody,
   onAction,
+  onCopyStyle,
+  onPasteStyle,
+  onResizeColumns,
   onContextMenuNode,
   onDropNode,
 }) {
@@ -706,10 +908,16 @@ export function Canvas({
                 animTick={animTick}
                 dragOverId={dragOverId}
                 iconMap={iconMap}
+                cmsPreview={cmsPreview}
+                activeItem={cmsPreview?.activeItem || null}
+                hasCopiedStyle={hasCopiedStyle}
                 onSelect={onSelect}
                 onQuickText={onQuickText}
                 onQuickBody={onQuickBody}
                 onAction={onAction}
+                onCopyStyle={onCopyStyle}
+                onPasteStyle={onPasteStyle}
+                onResizeColumns={onResizeColumns}
                 onContextMenuNode={onContextMenuNode}
                 onDragStartNode={() => {}}
                 onDragOverNode={setDragOverId}

@@ -49,6 +49,7 @@ if (rootEl) {
         previewHref: rootEl.dataset.previewHref || "/",
         docUrl: rootEl.dataset.docUrl || `/admin/visual/${rootEl.dataset.postId}/document`,
         exportUrl: rootEl.dataset.exportUrl ?? `/admin/visual/${rootEl.dataset.postId}/export`,
+        previewDataUrl: rootEl.dataset.previewDataUrl || "/admin/visual/preview-data",
         widgets,
         icons,
         postTypes,

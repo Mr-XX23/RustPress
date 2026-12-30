@@ -1121,5 +1121,187 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         .unwrap();
     assert_eq!(del_tpl.status(), StatusCode::SEE_OTHER);
 
+    // v2.7.0 Track 1: Live CMS preview-data endpoint returns real collections + activeItem
+    let prev_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/visual/preview-data?template_kind=single:book")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(prev_resp.status(), StatusCode::OK);
+    let prev_json: serde_json::Value = serde_json::from_str(&body_string(prev_resp).await).unwrap();
+    assert_eq!(prev_json["activeItem"]["title"], "Dune");
+    assert_eq!(prev_json["collections"]["book"][0]["title"], "Dune");
+
+    // v2.7.0 Track 2: Pro Forms settings + Live Pledge auto-increment + CSV export
+    let add_raised = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/types/fields")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&type_slug=book&key=raised&label=Raised"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(add_raised.status(), StatusCode::OK);
+    let add_pct = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/types/fields")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&type_slug=book&key=pct&label=Pct"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(add_pct.status(), StatusCode::OK);
+
+    let dune_id: i64 = sqlx::query_scalar("SELECT id FROM posts WHERE slug = 'dune'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    rustpress::types::save_meta(&pool, dune_id, "raised", "$ 1,000")
+        .await
+        .unwrap();
+    rustpress::types::save_meta(&pool, dune_id, "pct", "50")
+        .await
+        .unwrap();
+
+    let pledge_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/visual/pledge")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ACCEPT, "application/json")
+                .body(Body::from(format!(
+                    "post_id={dune_id}&donor_name=Ada&donor_email=ada%40example.com&amount=250&note=Go!"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pledge_resp.status(), StatusCode::OK);
+    let pledge_json: serde_json::Value =
+        serde_json::from_str(&body_string(pledge_resp).await).unwrap();
+    assert_eq!(pledge_json["ok"], true);
+    assert_eq!(pledge_json["new_raised"], "$ 1,250");
+    assert_eq!(pledge_json["new_pct"], 62);
+
+    let csv_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/visual/forms.csv")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(csv_resp.status(), StatusCode::OK);
+    let csv_body = body_string(csv_resp).await;
+    assert!(csv_body.starts_with("id,post_id,created_at,payload"));
+    assert!(csv_body.contains("ada@example.com"));
+
+    // v2.7.0 Track 3: SEO meta + JSON-LD on Blank Canvas + 301 Redirect Manager + .rpkit export/import
+    rustpress::seo::save(
+        &pool,
+        post_id,
+        &rustpress::seo::SeoMeta {
+            title: "Wallet App Custom SEO Title".into(),
+            description: "Fast mobile wallet built in RustPress.".into(),
+            og_image: "/uploads/hero.png".into(),
+            noindex: false,
+        },
+    )
+    .await
+    .unwrap();
+    let seo_canvas = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/wallet-app")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(seo_canvas.contains("<title>Wallet App Custom SEO Title"));
+    assert!(seo_canvas.contains("application/ld+json"));
+    assert!(seo_canvas.contains("Fast mobile wallet built in RustPress."));
+
+    let add_redir = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/redirects")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&source_path=%2Fold-wallet&target_url=%2Fwallet-app&status_code=301"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(add_redir.status(), StatusCode::SEE_OTHER);
+
+    let hit_redir = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/old-wallet")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hit_redir.status(), StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(
+        hit_redir.headers().get(header::LOCATION).unwrap(),
+        "/wallet-app"
+    );
+
+    let kit_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/export/kit")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kit_resp.status(), StatusCode::OK);
+    let kit_bytes = kit_resp.into_body().collect().await.unwrap().to_bytes();
+    assert!(kit_bytes.starts_with(b"PK"));
+    let summary = rustpress::kit::import_kit(&pool, &dir, 1, &kit_bytes)
+        .await
+        .unwrap();
+    assert!(summary.posts >= 2);
+    assert!(summary.redirects >= 1);
+
     let _ = std::fs::remove_dir_all(dir);
 }

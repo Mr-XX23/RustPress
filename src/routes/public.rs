@@ -43,10 +43,12 @@ struct IndexTemplate {
 #[template(path = "single.html")]
 struct SingleTemplate {
     title: String,
+    seo_title: String,
     slug: String,
     canonical_url: String,
     meta_description: String,
     og_image: String,
+    seo_head_html: String,
     author_login: String,
     author_name: String,
     body_html: String,
@@ -784,17 +786,34 @@ async fn render_single(
         ),
         None => (String::new(), String::new()),
     };
+    let site_title = settings::load(&state.pool).await?.title;
     let visual_rendered = if locked {
         None
     } else {
         crate::visual::render_post(&state.pool, &post).await?
     };
+    let seo_meta = if locked {
+        crate::seo::SeoMeta::default()
+    } else {
+        crate::seo::load(&state.pool, post.id).await?
+    };
+    let (seo_title, meta_description, og_image, seo_head_html) =
+        crate::seo::build_head_meta(crate::seo::HeadMetaInput {
+            public_url: &state.public_url,
+            site_title: &site_title,
+            post: &post,
+            author_name: &author_name,
+            featured_url: &featured.0,
+            view_path: &view_path,
+            meta: &seo_meta,
+            allow_excerpt_fallback: !locked && visual_rendered.is_none(),
+            allow_markdown_fallback: false,
+        });
     if let Some(rendered) = &visual_rendered
         && rendered.layout == "canvas"
     {
-        let site_title = settings::load(&state.pool).await?.title;
         let filtered_title =
-            crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_title", &post.title)
+            crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_title", &seo_title)
                 .await?;
         let css_href = if preview {
             format!("/admin/visual/{}/preview.css", post.id)
@@ -808,7 +827,7 @@ async fn render_single(
             (String::new(), String::new(), "")
         };
         let mut html = format!(
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} · {}</title><link rel=\"preload\" href=\"/static/fonts/plus-jakarta.ttf\" as=\"font\" type=\"font/ttf\" crossorigin><link rel=\"stylesheet\" href=\"/static/visual-editor.css\">{theme_link}<link rel=\"stylesheet\" href=\"{css_href}\"></head><body class=\"ve-canvas-page\">{global_head}{}{global_foot}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} · {}</title>{seo_head_html}<link rel=\"preload\" href=\"/static/fonts/plus-jakarta.ttf\" as=\"font\" type=\"font/ttf\" crossorigin><link rel=\"stylesheet\" href=\"/static/visual-editor.css\">{theme_link}<link rel=\"stylesheet\" href=\"{css_href}\"></head><body class=\"ve-canvas-page\">{global_head}{}{global_foot}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
             rustpress_visual_editor::escape(&filtered_title),
             rustpress_visual_editor::escape(&site_title),
             rendered.html
@@ -833,16 +852,6 @@ async fn render_single(
         return Ok(response);
     }
     let canonical_url = absolute(&state.public_url, &view_path);
-    let meta_description = if locked || visual_rendered.is_some() {
-        String::new()
-    } else {
-        post.excerpt.chars().take(160).collect()
-    };
-    let og_image = if featured.0.is_empty() {
-        String::new()
-    } else {
-        absolute(&state.public_url, &featured.0)
-    };
     let filtered_title =
         crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_title", &post.title)
             .await?;
@@ -867,10 +876,12 @@ async fn render_single(
         names,
         SingleTemplate {
             title: filtered_title,
+            seo_title,
             slug: post.slug.clone(),
             canonical_url,
             meta_description,
             og_image,
+            seo_head_html,
             author_login,
             author_name,
             body_html,
@@ -885,7 +896,7 @@ async fn render_single(
             comment_email: view.email.to_string(),
             comment_body: view.body.to_string(),
             reply_to: view.reply_to,
-            site_title: settings::load(&state.pool).await?.title,
+            site_title,
             menu_items: menus::public_nav(&state.pool, &format!("/{}", post.slug)).await?,
             chrome: settings::chrome(&state.pool).await?,
             featured_url: featured.0,

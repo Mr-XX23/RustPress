@@ -97,7 +97,46 @@
     </form>
   </section>
   <section class="panel">
-    <h2>Form entries</h2>
+    <h2>Pro Forms, Webhooks &amp; Payments</h2>
+    <p class="muted">Dispatch email notifications and JSON webhooks on every form or pledge submission, and optionally enable Stripe Checkout.</p>
+    <form method="post" action="/admin/visual/settings">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="notify_email">Notification email (uses SMTP from Settings)</label>
+        <input id="notify_email" name="notify_email" type="email" value="{{ notify_email }}" placeholder="team@agency.com" autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="webhook_url">Outgoing webhook URL (JSON POST)</label>
+        <input id="webhook_url" name="webhook_url" type="url" value="{{ webhook_url }}" placeholder="https://hooks.example.com/forms">
+      </div>
+      <div class="field">
+        <label for="stripe_secret_key">Stripe Secret Key (optional, for Stripe Checkout mode)</label>
+        <input id="stripe_secret_key" name="stripe_secret_key" type="password" placeholder="{% if has_stripe_key %}Configured (leave blank to keep){% else %}sk_test_... or sk_live_...{% endif %}" autocomplete="new-password">
+      </div>
+      <button type="submit">Save automation settings</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Recorded pledges &amp; donations</h2>
+    {% if pledges.is_empty() %}
+    <p class="muted">No pledges yet. Add a Pledge / Donate widget in Rusto Studio to accept live backing.</p>
+    {% else %}
+    <ul>
+      {% for pl in pledges %}
+      <li>
+        <span><strong>{{ pl.amount_display }}</strong> &middot; {{ pl.donor_name }} ({{ pl.donor_email }}) &rarr; <em>{{ pl.post_title }}</em> <span class="muted">({{ pl.status }} &middot; {{ pl.created_at }})</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <div class="page-head">
+      <h2>Form entries</h2>
+      {% if !forms.is_empty() %}
+      <a class="button secondary" href="/admin/visual/forms.csv">Export CSV</a>
+      {% endif %}
+    </div>
     {% if forms.is_empty() %}
     <p class="muted">No form entries yet.</p>
     {% else %}

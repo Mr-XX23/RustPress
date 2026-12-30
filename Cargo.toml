@@ -1,6 +1,6 @@
 [package]
 name = "rustpress"
-version = "2.6.2"
+version = "2.7.0"
 edition = "2024"
 
 [dependencies]
@@ -27,6 +27,8 @@ totp-rs = { version = "5.7.0", default-features = false, features = ["gen_secret
 wasmtime = { version = "29.0.0", default-features = false, features = ["runtime", "cranelift"] }
 minijinja = { version = "3.1.0", features = ["serde"] }
 rustpress-visual-editor = { path = "plugins/visual-editor" }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "form", "native-tls"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"

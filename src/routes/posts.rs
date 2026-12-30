@@ -84,6 +84,10 @@ struct EditTemplate {
     visual_href: String,
     preview_href: String,
     view_href: String,
+    seo_title: String,
+    seo_description: String,
+    seo_og_image: String,
+    seo_noindex: bool,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +119,14 @@ pub struct PostForm {
     post_password: String,
     #[serde(default)]
     clear_password: String,
+    #[serde(default)]
+    seo_title: String,
+    #[serde(default)]
+    seo_description: String,
+    #[serde(default)]
+    seo_og_image: String,
+    #[serde(default)]
+    seo_noindex: String,
 }
 
 #[derive(Deserialize)]
@@ -589,6 +601,10 @@ async fn new_kind(
             visual_href: String::new(),
             preview_href: String::new(),
             view_href: String::new(),
+            seo_title: String::new(),
+            seo_description: String::new(),
+            seo_og_image: String::new(),
+            seo_noindex: false,
         },
     )
     .await
@@ -659,6 +675,10 @@ async fn create_kind(
                     visual_href: String::new(),
                     preview_href: String::new(),
                     view_href: String::new(),
+                    seo_title: form.seo_title,
+                    seo_description: form.seo_description,
+                    seo_og_image: form.seo_og_image,
+                    seo_noindex: form.seo_noindex == "1",
                 },
             )
             .await;
@@ -691,6 +711,17 @@ async fn create_kind(
     .await
     {
         Ok(saved_id) => {
+            let _ = crate::seo::save(
+                &state.pool,
+                saved_id,
+                &crate::seo::SeoMeta {
+                    title: form.seo_title.clone(),
+                    description: form.seo_description.clone(),
+                    og_image: form.seo_og_image.clone(),
+                    noindex: form.seo_noindex == "1",
+                },
+            )
+            .await;
             crate::activity::record(
                 &state.pool,
                 &session.user.login,
@@ -743,6 +774,10 @@ async fn create_kind(
                     visual_href: String::new(),
                     preview_href: String::new(),
                     view_href: String::new(),
+                    seo_title: form.seo_title,
+                    seo_description: form.seo_description,
+                    seo_og_image: form.seo_og_image,
+                    seo_noindex: form.seo_noindex == "1",
                 },
             )
             .await
@@ -843,6 +878,10 @@ async fn edit_kind(
             },
             preview_href,
             view_href,
+            seo_title: String::new(),
+            seo_description: String::new(),
+            seo_og_image: String::new(),
+            seo_noindex: false,
         },
     )
     .await
@@ -917,6 +956,10 @@ async fn update_kind(
                     visual_href: String::new(),
                     preview_href: format!("/admin/{post_type}s/{id}/preview"),
                     view_href: String::new(),
+                    seo_title: form.seo_title,
+                    seo_description: form.seo_description,
+                    seo_og_image: form.seo_og_image,
+                    seo_noindex: form.seo_noindex == "1",
                 },
             )
             .await;
@@ -949,6 +992,17 @@ async fn update_kind(
     .await
     {
         Ok(_) => {
+            let _ = crate::seo::save(
+                &state.pool,
+                id,
+                &crate::seo::SeoMeta {
+                    title: form.seo_title.clone(),
+                    description: form.seo_description.clone(),
+                    og_image: form.seo_og_image.clone(),
+                    noindex: form.seo_noindex == "1",
+                },
+            )
+            .await;
             clear_autosave(&state.pool, id).await;
             crate::activity::record(
                 &state.pool,
@@ -1002,6 +1056,10 @@ async fn update_kind(
                     visual_href: String::new(),
                     preview_href: format!("/admin/{post_type}s/{id}/preview"),
                     view_href: String::new(),
+                    seo_title: form.seo_title,
+                    seo_description: form.seo_description,
+                    seo_og_image: form.seo_og_image,
+                    seo_noindex: form.seo_noindex == "1",
                 },
             )
             .await
@@ -1245,6 +1303,19 @@ fn password_change(form: &PostForm) -> Option<String> {
 }
 
 async fn edit_html(state: &AppState, mut template: EditTemplate) -> Result<Response, AppError> {
+    if template.editing
+        && template.post_id > 0
+        && template.seo_title.is_empty()
+        && template.seo_description.is_empty()
+        && template.seo_og_image.is_empty()
+        && !template.seo_noindex
+        && let Ok(meta) = crate::seo::load(&state.pool, template.post_id).await
+    {
+        template.seo_title = meta.title;
+        template.seo_description = meta.description;
+        template.seo_og_image = meta.og_image;
+        template.seo_noindex = meta.noindex;
+    }
     if let Some(html) =
         crate::plugins::active_editor(&state.pool, &state.data_dir, &template.body_markdown).await?
     {

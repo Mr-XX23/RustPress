@@ -22,6 +22,7 @@ struct EditorTemplate {
     preview_href: String,
     doc_url: String,
     export_url: String,
+    preview_data_url: String,
     widgets: String,
     icons_json: String,
     post_types_json: String,
@@ -41,6 +42,10 @@ struct LibraryTemplate {
     locations: Vec<(String, String)>,
     assignments: Vec<(String, i64, String)>,
     forms: Vec<(i64, String, String)>,
+    pledges: Vec<visual::Pledge>,
+    notify_email: String,
+    webhook_url: String,
+    has_stripe_key: bool,
 }
 
 #[derive(Deserialize)]
@@ -97,6 +102,38 @@ pub struct RenameTemplateForm {
     name: String,
 }
 
+#[derive(Deserialize)]
+pub struct FormSettingsForm {
+    csrf_token: String,
+    #[serde(default)]
+    notify_email: String,
+    #[serde(default)]
+    webhook_url: String,
+    #[serde(default)]
+    stripe_secret_key: String,
+}
+
+#[derive(Deserialize)]
+pub struct PledgeForm {
+    #[serde(default)]
+    post_id: i64,
+    donor_name: String,
+    donor_email: String,
+    amount: String,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    payment_mode: String,
+}
+
+#[derive(Deserialize)]
+pub struct PreviewDataQuery {
+    #[serde(default)]
+    post_id: Option<i64>,
+    #[serde(default)]
+    template_kind: Option<String>,
+}
+
 struct StudioPage {
     csrf_token: String,
     post_id: i64,
@@ -105,6 +142,7 @@ struct StudioPage {
     preview_href: String,
     doc_url: String,
     export_url: String,
+    preview_data_url: String,
 }
 
 async fn render_studio_html(state: &AppState, page: StudioPage) -> Result<Response, AppError> {
@@ -159,6 +197,7 @@ async fn render_studio_html(state: &AppState, page: StudioPage) -> Result<Respon
         preview_href: page.preview_href,
         doc_url: page.doc_url,
         export_url: page.export_url,
+        preview_data_url: page.preview_data_url,
         widgets: rustpress_visual_editor::catalog_json(),
         icons_json: rustpress_visual_editor::icon_catalog_json().replace('<', "\\u003c"),
         post_types_json,
@@ -194,6 +233,7 @@ pub async fn editor(
             preview_href: format!("/admin/visual/{}/preview", post.id),
             doc_url: format!("/admin/visual/{}/document", post.id),
             export_url: format!("/admin/visual/{}/export", post.id),
+            preview_data_url: format!("/admin/visual/preview-data?post_id={}", post.id),
         },
     )
     .await
@@ -213,6 +253,12 @@ pub async fn edit_template(
     let Some((tid, name, kind, _)) = visual::load_template(&state.pool, id).await? else {
         return Ok(see_other("/admin/visual"));
     };
+    let assigned_loc = visual::list_assignments(&state.pool)
+        .await?
+        .into_iter()
+        .find(|(_, assigned_id, _)| *assigned_id == tid)
+        .map(|(loc, _, _)| loc)
+        .unwrap_or_else(|| kind.clone());
     render_studio_html(
         &state,
         StudioPage {
@@ -223,9 +269,26 @@ pub async fn edit_template(
             preview_href: "/".into(),
             doc_url: format!("/admin/visual/templates/{tid}/document"),
             export_url: String::new(),
+            preview_data_url: format!("/admin/visual/preview-data?template_kind={assigned_loc}"),
         },
     )
     .await
+}
+
+pub async fn preview_data(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<PreviewDataQuery>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    let payload =
+        visual::preview_data(&state.pool, query.post_id, query.template_kind.as_deref()).await?;
+    Ok(axum::Json(payload).into_response())
 }
 
 pub async fn get_template_document(
@@ -622,13 +685,19 @@ pub async fn submit_form(
         .find(|(name, _)| name == "post_id")
         .and_then(|(_, value)| value.parse::<i64>().ok())
         .unwrap_or(0);
+    let element_id = form
+        .iter()
+        .find(|(name, _)| name == "element_id")
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("form");
     let payload = form
         .iter()
         .filter(|(name, _)| name != "post_id" && name != "element_id")
         .map(|(name, value)| format!("{name}: {value}"))
         .collect::<Vec<_>>()
         .join("\n");
-    visual::save_form(&state.pool, post_id, &payload).await?;
+    let entry_id = visual::save_form(&state.pool, post_id, &payload).await?;
+    visual::notify_form_submission(&state.pool, entry_id, post_id, element_id, &payload).await;
     let wants_json = headers
         .get(header::ACCEPT)
         .and_then(|v| v.to_str().ok())
@@ -636,11 +705,134 @@ pub async fn submit_form(
     if wants_json {
         return Ok(axum::Json(serde_json::json!({
             "ok": true,
+            "entry_id": entry_id,
             "message": "Thank you! Your message has been received."
         }))
         .into_response());
     }
     Ok(Html("<!DOCTYPE html><html lang=\"en\"><body><p>Thanks. The form was sent.</p><p><a href=\"/\">Back</a></p></body></html>".to_string()).into_response())
+}
+
+pub async fn submit_pledge(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<PledgeForm>,
+) -> Result<Response, AppError> {
+    if !visual::enabled(&state.pool).await? {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    let key = crate::routes::operate::client_key(&headers);
+    if !state.limits.allow(
+        "visual-pledge",
+        &key,
+        crate::limits::COMMENT_MAX,
+        crate::limits::WINDOW,
+    ) {
+        return Ok(crate::routes::operate::too_many());
+    }
+    let amount = form
+        .amount
+        .trim()
+        .trim_start_matches('$')
+        .replace(',', "")
+        .parse::<u64>()
+        .unwrap_or(0);
+    let wants_json = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("application/json"));
+    match visual::record_pledge(
+        &state.pool,
+        visual::PledgeInput {
+            public_url: &state.public_url,
+            post_id: form.post_id,
+            donor_name: &form.donor_name,
+            donor_email: &form.donor_email,
+            amount_dollars: amount,
+            note: &form.note,
+            payment_mode: &form.payment_mode,
+        },
+    )
+    .await
+    {
+        Ok(outcome) => {
+            if wants_json {
+                let msg = format!(
+                    "Thank you! Your ${} pledge has been recorded.",
+                    outcome.amount_dollars
+                );
+                return Ok(axum::Json(serde_json::json!({
+                    "ok": true,
+                    "pledge_id": outcome.pledge_id,
+                    "amount": outcome.amount_dollars,
+                    "new_raised": outcome.new_raised,
+                    "new_pct": outcome.new_pct,
+                    "checkout_url": outcome.checkout_url,
+                    "message": msg,
+                }))
+                .into_response());
+            }
+            if let Some(url) = outcome.checkout_url {
+                return Ok(see_other(&url));
+            }
+            Ok(Html(format!(
+                "<!DOCTYPE html><html lang=\"en\"><body><p>Thank you! Your ${} pledge was recorded.</p><p><a href=\"/\">Back</a></p></body></html>",
+                outcome.amount_dollars
+            ))
+            .into_response())
+        }
+        Err(AppError::Invalid(msg)) if wants_json => Ok((
+            StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({ "ok": false, "error": msg })),
+        )
+            .into_response()),
+        Err(err) => Err(err),
+    }
+}
+
+pub async fn export_forms_csv(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) {
+        return Ok(forbidden());
+    }
+    let csv = visual::export_forms_csv(&state.pool).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"rusto-form-entries.csv\"",
+            ),
+        ],
+        csv,
+    )
+        .into_response())
+}
+
+pub async fn save_form_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<FormSettingsForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::save_form_settings(
+        &state.pool,
+        &form.notify_email,
+        &form.webhook_url,
+        &form.stripe_secret_key,
+    )
+    .await?;
+    Ok(see_other("/admin/visual"))
 }
 
 pub async fn editor_css() -> impl IntoResponse {
@@ -687,6 +879,7 @@ async fn library_html(state: &AppState, session: &users::Session) -> Result<Resp
             ));
         }
     }
+    let form_cfg = visual::load_form_settings(&state.pool).await?;
     let html = LibraryTemplate {
         login: session.user.login.clone(),
         csrf_token: session.csrf_token.clone(),
@@ -700,6 +893,10 @@ async fn library_html(state: &AppState, session: &users::Session) -> Result<Resp
         locations,
         assignments: visual::list_assignments(&state.pool).await?,
         forms: visual::list_forms(&state.pool).await?,
+        pledges: visual::list_pledges(&state.pool).await?,
+        notify_email: form_cfg.notify_email,
+        webhook_url: form_cfg.webhook_url,
+        has_stripe_key: !form_cfg.stripe_secret_key.is_empty(),
     }
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;

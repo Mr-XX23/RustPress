@@ -12,15 +12,18 @@ pub mod hooks;
 pub mod i18n;
 pub mod import;
 pub mod jobs;
+pub mod kit;
 pub mod limits;
 pub mod mail;
 pub mod media;
 pub mod menus;
 pub mod operate;
 pub mod plugins;
+pub mod redirects;
 pub mod render;
 pub mod resets;
 pub mod routes;
+pub mod seo;
 pub mod settings;
 pub mod themes;
 pub mod totp;
@@ -212,7 +215,20 @@ pub fn router(state: AppState) -> Router {
         .route("/visual/theme.css", get(routes::visual::theme_css))
         .route("/visual/posts/{id}/css", get(routes::visual::public_css))
         .route("/visual/forms", post(routes::visual::submit_form))
+        .route("/visual/pledge", post(routes::visual::submit_pledge))
         .route("/admin/visual", get(routes::visual::library))
+        .route(
+            "/admin/visual/settings",
+            post(routes::visual::save_form_settings),
+        )
+        .route(
+            "/admin/visual/forms.csv",
+            get(routes::visual::export_forms_csv),
+        )
+        .route(
+            "/admin/visual/preview-data",
+            get(routes::visual::preview_data),
+        )
         .route("/admin/visual/media", get(routes::visual::media_json))
         .route(
             "/admin/visual/templates",
@@ -438,6 +454,20 @@ pub fn router(state: AppState) -> Router {
             get(routes::import::index).post(routes::import::import_file),
         )
         .route("/admin/export", get(routes::import::export))
+        .route("/admin/export/kit", get(routes::import::export_kit))
+        .route(
+            "/admin/import/kit",
+            post(routes::import::import_kit)
+                .layer(DefaultBodyLimit::max(crate::kit::MAX_KIT_BYTES + 64 * 1024)),
+        )
+        .route(
+            "/admin/redirects",
+            get(routes::redirects::index).post(routes::redirects::create),
+        )
+        .route(
+            "/admin/redirects/{id}/delete",
+            post(routes::redirects::delete),
+        )
         .route(
             "/admin/update",
             get(routes::operate::update_page).post(routes::operate::download_update),
@@ -487,6 +517,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::public::by_slug).post(routes::public::unlock_slug),
         )
         .fallback(routes::public::missing)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            routes::redirects::redirect_middleware,
+        ))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             routes::setup_gate,

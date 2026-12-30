@@ -1,0 +1,69 @@
+{% extends "admin_base.html" %}
+{% block title %}Redirects{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Redirects (301 / 302)</h1>
+      <p class="muted">Preserve SEO equity when moving or retiring URLs. Hits increment automatically on every visit.</p>
+    </div>
+  </div>
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  <section class="panel">
+    <h2>Add redirect</h2>
+    <form method="post" action="/admin/redirects">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="source_path">Source path</label>
+        <input id="source_path" name="source_path" placeholder="/old-campaign" required autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="target_url">Target path or URL</label>
+        <input id="target_url" name="target_url" placeholder="/projects" required autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="status_code">HTTP status</label>
+        <select id="status_code" name="status_code">
+          <option value="301" selected>301 Permanent Redirect (SEO recommended)</option>
+          <option value="302">302 Temporary Redirect</option>
+        </select>
+      </div>
+      <button type="submit">Save redirect</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Active redirects</h2>
+    {% if rules.is_empty() %}
+    <p class="muted">No redirects configured yet.</p>
+    {% else %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>From</th>
+          <th>To</th>
+          <th>Code</th>
+          <th>Hits</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in rules %}
+        <tr>
+          <td><code>{{ rule.source_path }}</code></td>
+          <td><code>{{ rule.target_url }}</code></td>
+          <td>{{ rule.status_code }}</td>
+          <td>{{ rule.hits }}</td>
+          <td>
+            <form method="post" action="/admin/redirects/{{ rule.id }}/delete">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+{% endblock %}

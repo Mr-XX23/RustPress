@@ -1114,3 +1114,36 @@ dialog.ve-dialog[open] {
 dialog.ve-popup { max-width: min(36rem, calc(100vw - 2rem)); border: 0; border-radius: 1rem; padding: 1.25rem; }
 dialog.ve-popup:modal { overscroll-behavior: contain; }
 dialog.ve-popup::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgb(0 0 0 / 0.45); }
+
+/* Rusto Pro Pledge / Donation Form */
+.ve-pledge-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 4px 10px;
+}
+.ve-pledge-chip {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--rusto-ink, #111827);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.ve-pledge-chip:hover {
+  border-color: var(--rusto-primary, #1b8271);
+}
+.ve-pledge-chip.is-active {
+  background: var(--rusto-primary, #1b8271);
+  border-color: var(--rusto-primary, #1b8271);
+  color: #ffffff;
+}
+.ve-pledge-chip:focus-visible {
+  outline: 3px solid var(--rusto-primary, #1b8271);
+  outline-offset: 2px;
+}

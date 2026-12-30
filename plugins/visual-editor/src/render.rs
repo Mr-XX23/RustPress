@@ -17,7 +17,7 @@ pub struct PostCard {
     pub image: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct CollectionItem {
     pub title: String,
     pub slug: String,
@@ -822,6 +822,7 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
         "posts" => posts_html(ctx),
         "slides" | "testimonial-carousel" => slides_html(node),
         "form" => form_html(node, ctx),
+        "pledge" => pledge_html(node, ctx),
         "price-table" => format!(
             "<div class=\"ve-price\"><h3>{}</h3><p class=\"ve-price-value\">{}</p><div>{}</div><a class=\"ve-button\" href=\"{}\">{}</a></div>",
             escape(&text),
@@ -1380,6 +1381,75 @@ fn form_html(node: &Node, ctx: &RenderContext) -> String {
         escape(submit_label)
     ));
     html
+}
+
+fn pledge_html(node: &Node, ctx: &RenderContext) -> String {
+    let raw_amounts = document::setting(node, "items");
+    let amounts: Vec<u32> = if raw_amounts.trim().is_empty() {
+        vec![25, 50, 100, 250]
+    } else {
+        raw_amounts
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter_map(|s| s.trim().trim_start_matches('$').parse::<u32>().ok())
+            .filter(|v| *v > 0 && *v <= 1_000_000)
+            .take(8)
+            .collect()
+    };
+    let amounts = if amounts.is_empty() {
+        vec![25, 50, 100, 250]
+    } else {
+        amounts
+    };
+    let default_amount = amounts.get(1).copied().unwrap_or(amounts[0]);
+    let target_post_id = document::setting(node, "target_post_id")
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .unwrap_or(ctx.post_id);
+    let payment_mode = if document::setting(node, "payment_mode") == "stripe" {
+        "stripe"
+    } else {
+        "pledge"
+    };
+    let btn_prefix = document::setting(node, "label").trim();
+    let btn_prefix = if btn_prefix.is_empty() {
+        "Fund"
+    } else {
+        btn_prefix
+    };
+    let success_msg = document::setting(node, "body").trim();
+    let success_attr = if success_msg.is_empty() {
+        String::new()
+    } else {
+        format!(" data-success-msg=\"{}\"", escape(success_msg))
+    };
+    let id = safe_id(&node.id);
+    let mut chips = String::from("<div class=\"ve-pledge-presets\" role=\"group\" aria-label=\"Preset pledge amounts\">");
+    for amt in &amounts {
+        let active = if *amt == default_amount { " is-active" } else { "" };
+        let pressed = if *amt == default_amount { "true" } else { "false" };
+        chips.push_str(&format!(
+            "<button type=\"button\" class=\"ve-pledge-chip{active}\" data-pledge-preset=\"{amt}\" aria-pressed=\"{pressed}\">${amt}</button>"
+        ));
+    }
+    chips.push_str("</div>");
+    format!(
+        "<form class=\"ve-form ve-form-grid ve-pledge-form\" method=\"post\" action=\"/visual/pledge\" data-ve-pledge data-btn-prefix=\"{}\"{success_attr}>\
+         <input type=\"hidden\" name=\"post_id\" value=\"{target_post_id}\">\
+         <input type=\"hidden\" name=\"element_id\" value=\"{}\">\
+         <input type=\"hidden\" name=\"payment_mode\" value=\"{payment_mode}\">\
+         <div class=\"ve-form-field ve-form-span-full\"><label for=\"ve-pl-amt-{id}\">Select or enter amount (USD)</label>{chips}\
+         <input id=\"ve-pl-amt-{id}\" name=\"amount\" type=\"number\" inputmode=\"numeric\" min=\"1\" max=\"1000000\" step=\"1\" value=\"{default_amount}\" required></div>\
+         <div class=\"ve-form-field\"><label for=\"ve-pl-name-{id}\">Full Name</label><input id=\"ve-pl-name-{id}\" name=\"donor_name\" type=\"text\" autocomplete=\"name\" placeholder=\"Alex Gurung\" required></div>\
+         <div class=\"ve-form-field\"><label for=\"ve-pl-email-{id}\">Email</label><input id=\"ve-pl-email-{id}\" name=\"donor_email\" type=\"email\" autocomplete=\"email\" placeholder=\"alex@example.com\" required></div>\
+         <div class=\"ve-form-field ve-form-span-full\"><label for=\"ve-pl-note-{id}\">Message (optional)</label><input id=\"ve-pl-note-{id}\" name=\"note\" type=\"text\" placeholder=\"Keep building great things!\"></div>\
+         <div class=\"ve-form-actions ve-form-span-full\"><button type=\"submit\" class=\"ve-form-submit\" data-pledge-submit>{} ${default_amount} Now</button></div>\
+         <p class=\"ve-form-status ve-form-span-full\" role=\"status\" aria-live=\"polite\" hidden></p></form>",
+        escape(btn_prefix),
+        escape(&node.id),
+        escape(btn_prefix),
+    )
 }
 
 fn list_html(items: &str, icons: bool) -> String {

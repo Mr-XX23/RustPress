@@ -44,7 +44,7 @@ pub async fn send_test(mail: &MailSettings, to: &str) -> Result<(), AppError> {
     .await
 }
 
-async fn send_text(
+pub async fn send_text(
     mail: &MailSettings,
     to: &str,
     subject: &str,

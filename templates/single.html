@@ -1,20 +1,7 @@
 {% extends "public_base.html" %}
-{% block title %}{{ title }} · {{ site_title }}{% endblock %}
+{% block title %}{{ seo_title }} · {{ site_title }}{% endblock %}
 {% block head_meta %}
-  <link rel="canonical" href="{{ canonical_url }}">
-  {% if !meta_description.is_empty() %}
-  <meta name="description" content="{{ meta_description }}">
-  <meta property="og:description" content="{{ meta_description }}">
-  {% endif %}
-  <meta property="og:type" content="article">
-  <meta property="og:title" content="{{ title }}">
-  <meta property="og:url" content="{{ canonical_url }}">
-  {% if !og_image.is_empty() %}
-  <meta property="og:image" content="{{ og_image }}">
-  <meta name="twitter:card" content="summary_large_image">
-  {% else %}
-  <meta name="twitter:card" content="summary">
-  {% endif %}
+  {{ seo_head_html|safe }}
 {% endblock %}
 {% block content %}
   <article class="article">

@@ -613,6 +613,50 @@ export function Inspector({
                   </Row>
                 ) : null}
 
+                {node.widget === "pledge" ? (
+                  <>
+                    <Row label="Preset amounts (USD, comma-separated)">
+                      <input
+                        value={node.settings.items || ""}
+                        placeholder="25, 50, 100, 250"
+                        onChange={(e) => setSetting("items", e.target.value)}
+                      />
+                    </Row>
+                    <div className="rusto-grid-2">
+                      <Row label="Payment mode">
+                        <select
+                          value={node.settings.payment_mode || "pledge"}
+                          onChange={(e) => setSetting("payment_mode", e.target.value)}
+                        >
+                          <option value="pledge">Instant Pledge (Auto-Updates Raised)</option>
+                          <option value="stripe">Stripe Checkout (requires key)</option>
+                        </select>
+                      </Row>
+                      <Row label="Button prefix">
+                        <input
+                          value={node.settings.label || ""}
+                          placeholder="Fund"
+                          onChange={(e) => setSetting("label", e.target.value)}
+                        />
+                      </Row>
+                    </div>
+                    <Row label="Target Campaign Post ID (blank = current page)">
+                      <input
+                        value={node.settings.target_post_id || ""}
+                        placeholder="Auto from current project"
+                        onChange={(e) => setSetting("target_post_id", e.target.value)}
+                      />
+                    </Row>
+                    <Row label="Thank-you message">
+                      <input
+                        value={node.settings.body || ""}
+                        placeholder="Thank you for backing this campaign!"
+                        onChange={(e) => setSetting("body", e.target.value)}
+                      />
+                    </Row>
+                  </>
+                ) : null}
+
                 {node.widget === "filter-chips" ? (
                   <div className="rusto-grid-2">
                     <Row label="Chip style">
