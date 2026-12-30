@@ -422,5 +422,58 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     );
     assert!(canvas_css_text.contains(".ve-av1 .ve-avatar-circle{"));
 
+    // Mobile horizontal carousel + icon-only button + icon bottom-nav + React Native ScrollView export
+    let mobile_doc = serde_json::json!({
+        "version": 1,
+        "mode": "mobile",
+        "layout": "canvas",
+        "tokens": { "primary": "#09ca67", "surface": "#1b1b1b", "ink": "#ffffff" },
+        "elements": [
+            {
+                "id": "car1",
+                "kind": "container",
+                "style": { "desktop": { "display": "flex", "flex_direction": "row", "gap": "12px", "overflow_x": "auto" } },
+                "children": [
+                    { "id": "fc2", "kind": "widget", "widget": "filter-chips", "settings": { "items": "All, Artist, Album", "variant": "pills" } },
+                    { "id": "ib1", "kind": "widget", "widget": "button", "settings": { "text": "", "icon": "chevron-left", "href": "/melody-home" } }
+                ]
+            },
+            { "id": "bn2", "kind": "widget", "widget": "bottom-nav", "settings": { "items": "|/melody-home|home|1\n|/melody-playlist|compass|0" } }
+        ]
+    });
+    let save_mob = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": mobile_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_mob.status(), StatusCode::NO_CONTENT);
+
+    let mob_rn = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/admin/visual/{post_id}/export?format=react-native"
+                ))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mob_rn_code = body_string(mob_rn).await;
+    assert!(mob_rn_code.contains("<ScrollView horizontal showsHorizontalScrollIndicator={false}"));
+    assert!(mob_rn_code.contains("home"));
+
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -24,6 +24,8 @@ const KEYS: &[&str] = &[
     "max_height",
     "aspect_ratio",
     "overflow",
+    "overflow_x",
+    "overflow_y",
     // Spacing
     "margin",
     "margin_top",
@@ -136,7 +138,9 @@ pub fn allowed_value(key: &str, value: &str) -> bool {
         "flex_grow" | "flex_shrink" => value.parse::<f32>().is_ok_and(|n| (0.0..=12.0).contains(&n)),
         "grid_template_columns" => safe_grid_template(value),
         "grid_column" => safe_grid_span(value),
-        "overflow" => matches!(value, "visible" | "hidden" | "clip" | "auto" | "scroll"),
+        "overflow" | "overflow_x" | "overflow_y" => {
+            matches!(value, "visible" | "hidden" | "clip" | "auto" | "scroll")
+        }
         "aspect_ratio" => safe_aspect_ratio(value),
         "font_family" => safe_font_family(value),
         "font_weight" => matches!(
@@ -197,6 +201,17 @@ pub fn declarations(style: &BTreeMap<String, String>) -> String {
             continue;
         }
         match key.as_str() {
+            "overflow_x" => {
+                out.push_str(&format!("overflow-x:{value};"));
+                if matches!(value, "auto" | "scroll") {
+                    out.push_str("scrollbar-width:none;-webkit-overflow-scrolling:touch;");
+                }
+                continue;
+            }
+            "overflow_y" => {
+                out.push_str(&format!("overflow-y:{value};"));
+                continue;
+            }
             "background_gradient" => {
                 out.push_str(&format!("background-image:{value};"));
                 continue;
@@ -456,7 +471,7 @@ pub fn split_widget_style(
 ) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let mut outer = BTreeMap::new();
     let mut inner = BTreeMap::new();
-    let targets_inner = matches!(widget, "button" | "badge" | "icon");
+    let targets_inner = matches!(widget, "button" | "badge" | "icon" | "bottom-nav" | "input");
     for (k, v) in map {
         if targets_inner
             && matches!(

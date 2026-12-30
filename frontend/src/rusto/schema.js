@@ -367,7 +367,12 @@ const INNER_STYLE_KEYS = new Set([
 export function splitWidgetStyle(widget, map) {
   const outer = {};
   const inner = {};
-  const targetsInner = widget === "button" || widget === "badge" || widget === "icon";
+  const targetsInner =
+    widget === "button" ||
+    widget === "badge" ||
+    widget === "icon" ||
+    widget === "bottom-nav" ||
+    widget === "input";
   for (const [k, v] of Object.entries(map || {})) {
     if (targetsInner && INNER_STYLE_KEYS.has(k)) inner[k] = v;
     else outer[k] = v;

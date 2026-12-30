@@ -111,10 +111,11 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
       );
     case "button": {
       const variant = ["secondary", "outline", "ghost", "white"].includes(s.variant) ? s.variant : "primary";
+      const showLabel = Boolean(text) || !s.icon;
       return (
         <span className={`ve-button ve-btn-${variant}`} style={innerStyle}>
-          {s.icon ? <LucideSvg name={s.icon} size={14} iconMap={iconMap} /> : null}
-          <InlineText value={text || "Button"} onCommit={onQuickText} />
+          {s.icon ? <LucideSvg name={s.icon} size={16} iconMap={iconMap} /> : null}
+          {showLabel ? <InlineText value={text || "Button"} onCommit={onQuickText} /> : null}
         </span>
       );
     }
@@ -189,7 +190,7 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
         .map((x) => x.trim())
         .filter(Boolean);
       return (
-        <div className="ve-filter-chips">
+        <div className="ve-filter-chips" data-variant={s.variant === "pills" ? "pills" : undefined}>
           {items.map((item, idx) => (
             <span key={idx} className={`ve-filter-chip ${idx === 0 ? "is-active" : ""}`}>
               {item}
@@ -229,13 +230,21 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
     case "bottom-nav": {
       const items = (s.items || "Home|/\nExplore|/explore\nSaved|/saved\nProfile|/profile")
         .split("\n")
-        .map((l) => l.split("|")[0]?.trim())
-        .filter(Boolean);
+        .filter((l) => l.trim())
+        .map((l, idx) => {
+          const parts = l.split("|");
+          const label = (parts[0] || "").trim();
+          const icon = (parts[2] || "").trim();
+          const flag = (parts[3] || "").trim();
+          const active = flag === "1" || flag === "true" || (!flag && idx === 0);
+          return { label, icon, active };
+        });
       return (
-        <nav className="ve-bottom-nav">
-          {items.map((label, idx) => (
-            <span key={idx} className={idx === 0 ? "rusto-tab-active" : ""}>
-              {label}
+        <nav className="ve-bottom-nav" style={innerStyle}>
+          {items.map((it, idx) => (
+            <span key={idx} className={it.active ? "is-active rusto-tab-active" : ""}>
+              {it.icon ? <LucideSvg name={it.icon} size={22} iconMap={iconMap} /> : null}
+              {it.label ? <span>{it.label}</span> : null}
             </span>
           ))}
         </nav>
@@ -245,7 +254,7 @@ function WidgetView({ node, innerStyle, iconMap, onQuickText, onQuickBody }) {
       return (
         <div className="ve-input-field">
           {text.trim() ? <span className="ve-input-label">{text}</span> : null}
-          <span className="ve-input-wrap">
+          <span className="ve-input-wrap" style={innerStyle}>
             {s.icon ? (
               <span className="ve-input-icon">
                 <LucideSvg name={s.icon} size={14} iconMap={iconMap} />

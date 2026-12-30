@@ -176,7 +176,6 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
         "button" => {
             let href = safe_url(document::setting(node, "href"));
             let href = if href.is_empty() { "#".into() } else { href };
-            let label = if text.is_empty() { "Button".into() } else { text };
             let variant = match document::setting(node, "variant") {
                 "secondary" | "outline" | "ghost" | "white" => document::setting(node, "variant"),
                 _ => "primary",
@@ -185,12 +184,26 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             let icon_html = if icon_name.is_empty() {
                 String::new()
             } else {
-                crate::icons::svg(icon_name, 14)
+                crate::icons::svg(icon_name, 16)
+            };
+            let label = if text.is_empty() && icon_name.is_empty() {
+                "Button".into()
+            } else {
+                text
+            };
+            let label_html = if label.is_empty() {
+                String::new()
+            } else {
+                format!("<span>{}</span>", escape(&label))
+            };
+            let aria = if label.is_empty() && !icon_name.is_empty() {
+                format!(" aria-label=\"{}\"", escape(icon_name))
+            } else {
+                String::new()
             };
             format!(
-                "<a class=\"ve-button ve-btn-{variant}\" href=\"{}\">{icon_html}<span>{}</span></a>",
+                "<a class=\"ve-button ve-btn-{variant}\" href=\"{}\"{aria}>{icon_html}{label_html}</a>",
                 escape(&href),
-                escape(&label)
             )
         }
         "divider" => "<hr>".into(),
@@ -296,7 +309,14 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
                     .filter(|s| !s.is_empty())
                     .collect()
             };
-            let mut out = String::from("<div class=\"ve-filter-chips\" data-filter-chips role=\"tablist\">");
+            let variant = if document::setting(node, "variant") == "pills" {
+                " data-variant=\"pills\""
+            } else {
+                ""
+            };
+            let mut out = format!(
+                "<div class=\"ve-filter-chips\" data-filter-chips{variant} role=\"tablist\">"
+            );
             for (idx, item) in items.into_iter().enumerate() {
                 out.push_str(&format!(
                     "<button type=\"button\" class=\"ve-filter-chip{}\" role=\"tab\" aria-selected=\"{}\">{}</button>",
@@ -350,16 +370,36 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             let lines: Vec<&str> = if items.trim().is_empty() {
                 vec!["Home|/", "Explore|/explore", "Saved|/saved", "Profile|/profile"]
             } else {
-                items.lines().collect()
+                items.lines().filter(|l| !l.trim().is_empty()).collect()
             };
-            for line in lines {
-                let (label, href) = line.split_once('|').unwrap_or((line, "#"));
-                let href = safe_url(href.trim());
+            for (idx, line) in lines.into_iter().enumerate() {
+                let parts: Vec<&str> = line.split('|').collect();
+                let label = parts.first().copied().unwrap_or("").trim();
+                let raw_href = parts.get(1).copied().unwrap_or("#").trim();
+                let icon_name = parts.get(2).copied().unwrap_or("").trim();
+                let active_flag = parts.get(3).copied().unwrap_or("").trim();
+                let is_active = active_flag == "1" || active_flag == "true" || (active_flag.is_empty() && idx == 0 && !icon_name.is_empty());
+                let href = safe_url(raw_href);
                 let href = if href.is_empty() { "#".into() } else { href };
+                let icon_html = if icon_name.is_empty() {
+                    String::new()
+                } else {
+                    crate::icons::svg(icon_name, 22)
+                };
+                let label_html = if label.is_empty() {
+                    String::new()
+                } else {
+                    format!("<span>{}</span>", escape(label))
+                };
+                let aria = if label.is_empty() && !icon_name.is_empty() {
+                    format!(" aria-label=\"{}\"", escape(icon_name))
+                } else {
+                    String::new()
+                };
+                let active_cls = if is_active { " class=\"is-active\"" } else { "" };
                 html.push_str(&format!(
-                    "<a href=\"{}\"><span>{}</span></a>",
+                    "<a{active_cls} href=\"{}\"{aria}>{icon_html}{label_html}</a>",
                     escape(&href),
-                    escape(label.trim())
                 ));
             }
             html.push_str("</nav>");
@@ -522,6 +562,8 @@ fn inner_selector(node: &Node) -> Option<&'static str> {
         "button" => Some(" .ve-button"),
         "badge" => Some(" .ve-badge"),
         "icon" => Some(" .ve-icon-box"),
+        "bottom-nav" => Some(" .ve-bottom-nav"),
+        "input" => Some(" .ve-input-wrap"),
         _ => None,
     }
 }

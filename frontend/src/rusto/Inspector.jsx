@@ -451,12 +451,35 @@ export function Inspector({
                   </Row>
                 ) : null}
 
+                {node.widget === "filter-chips" ? (
+                  <Row label="Chip style">
+                    <select
+                      value={node.settings.variant || "segmented"}
+                      onChange={(e) => setSetting("variant", e.target.value)}
+                    >
+                      <option value="segmented">Segmented Bar</option>
+                      <option value="pills">Pills (Horizontal Swipe)</option>
+                    </select>
+                  </Row>
+                ) : null}
+
                 {["tabs", "accordion", "toggle", "icon-list", "gallery", "slides", "form", "price-list", "social", "bottom-nav", "timeline", "filter-chips"].includes(
                   node.widget,
                 ) ? (
-                  <Row label="Items (one per line, pipe-separated)">
+                  <Row
+                    label={
+                      node.widget === "bottom-nav"
+                        ? "Tabs (Label|/href|icon|active)"
+                        : "Items (one per line, pipe-separated)"
+                    }
+                  >
                     <textarea
                       rows={5}
+                      placeholder={
+                        node.widget === "bottom-nav"
+                          ? "Home|/|home|1\nExplore|/explore|compass|0"
+                          : ""
+                      }
                       value={node.settings.items || ""}
                       onChange={(e) => setSetting("items", e.target.value)}
                     />
@@ -591,6 +614,14 @@ export function Inspector({
                     <option value="visible">Visible</option>
                     <option value="hidden">Hidden</option>
                     <option value="auto">Auto</option>
+                  </select>
+                </Row>
+                <Row label="Horizontal scroll">
+                  <select value={sVal("overflow_x")} onChange={(e) => setStyle("overflow_x", e.target.value)}>
+                    <option value="">Default</option>
+                    <option value="auto">Auto (Swipe)</option>
+                    <option value="hidden">Hidden</option>
+                    <option value="scroll">Scroll</option>
                   </select>
                 </Row>
                 <Row label="Width">

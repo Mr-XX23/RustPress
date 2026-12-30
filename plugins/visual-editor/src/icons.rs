@@ -181,6 +181,76 @@ pub const ICONS: &[(&str, &str, &str)] = &[
         "Dot",
         r##"<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>"##,
     ),
+    (
+        "home",
+        "Home",
+        r##"<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"##,
+    ),
+    (
+        "compass",
+        "Explore",
+        r##"<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>"##,
+    ),
+    (
+        "library",
+        "Library",
+        r##"<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>"##,
+    ),
+    (
+        "more-horizontal",
+        "More",
+        r##"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"##,
+    ),
+    (
+        "play",
+        "Play",
+        r##"<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>"##,
+    ),
+    (
+        "pause",
+        "Pause",
+        r##"<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>"##,
+    ),
+    (
+        "shuffle",
+        "Shuffle",
+        r##"<path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>"##,
+    ),
+    (
+        "repeat",
+        "Repeat",
+        r##"<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>"##,
+    ),
+    (
+        "chevron-left",
+        "Back",
+        r##"<path d="m15 18-6-6 6-6"/>"##,
+    ),
+    (
+        "music",
+        "Music",
+        r##"<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>"##,
+    ),
+    (
+        "headphones",
+        "Headphones",
+        r##"<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>"##,
+    ),
+    (
+        "radio",
+        "Radio",
+        r##"<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>"##,
+    ),
+    (
+        "disc",
+        "Disc",
+        r##"<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/>"##,
+    ),
+    (
+        "volume-2",
+        "Volume",
+        r##"<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>"##,
+    ),
 ];
 
 pub fn svg(name: &str, size: u16) -> String {

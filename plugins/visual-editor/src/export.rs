@@ -177,7 +177,7 @@ fn scan_doc<'a>(
                 "input" | "form" => *uses_input = true,
                 "switch" => *uses_switch = true,
                 "image" | "image-box" | "featured-image" | "site-logo" => *uses_image = true,
-                "button" | "cta" | "price-table" => *uses_button = true,
+                "button" | "cta" | "price-table" | "filter-chips" => *uses_button = true,
                 "bottom-nav" => *bottom_nav = Some(node),
                 _ => {}
             }
@@ -238,15 +238,30 @@ fn emit_rn_node(
 
     match node.kind.as_str() {
         "section" | "container" => {
+            let horizontal = matches!(
+                merged.get("overflow_x").map(String::as_str),
+                Some("auto" | "scroll")
+            );
             let sref = style_expr("styles.section", &style_name, has_custom);
-            let _ = writeln!(out, "{ipad}<View style={{{sref}}}>");
+            if horizontal {
+                let _ = writeln!(
+                    out,
+                    "{ipad}<ScrollView horizontal showsHorizontalScrollIndicator={{false}} contentContainerStyle={{{sref}}}>"
+                );
+            } else {
+                let _ = writeln!(out, "{ipad}<View style={{{sref}}}>");
+            }
             for child in &node.children {
                 if child.kind == "widget" && child.widget == "bottom-nav" {
                     continue;
                 }
                 emit_rn_node(child, inner_indent + 1, out, styles);
             }
-            let _ = writeln!(out, "{ipad}</View>");
+            if horizontal {
+                let _ = writeln!(out, "{ipad}</ScrollView>");
+            } else {
+                let _ = writeln!(out, "{ipad}</View>");
+            }
         }
         "column" => {
             let sref = style_expr("styles.column", &style_name, has_custom);
@@ -418,6 +433,38 @@ fn emit_rn_node(
                     );
                     let _ = writeln!(out, "{ipad}</View>");
                 }
+                "icon" => {
+                    let icon_name = document::setting(node, "icon");
+                    let sref = style_expr("styles.badge", &style_name, has_custom);
+                    let _ = writeln!(
+                        out,
+                        "{ipad}<View style={{{sref}}} accessibilityLabel={}><Text style={{styles.badgeText}}>{}</Text></View>",
+                        js_str(if icon_name.is_empty() { "icon" } else { icon_name }),
+                        jsx_text(if icon_name.is_empty() { "•" } else { icon_name })
+                    );
+                }
+                "filter-chips" => {
+                    let raw = document::setting(node, "items");
+                    let chips: Vec<&str> = if raw.trim().is_empty() {
+                        vec!["All", "Published", "Draft"]
+                    } else {
+                        raw.split(|c| c == ',' || c == '\n')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    };
+                    let _ = writeln!(out, "{ipad}<ScrollView horizontal showsHorizontalScrollIndicator={{false}} contentContainerStyle={{{{ flexDirection: 'row', gap: 10 }}}}>");
+                    for (idx, chip) in chips.into_iter().enumerate() {
+                        let style = if idx == 0 { "styles.button" } else { "styles.badge" };
+                        let txt = if idx == 0 { "styles.buttonText" } else { "styles.badgeText" };
+                        let _ = writeln!(
+                            out,
+                            "{ipad}  <TouchableOpacity style={{{style}}}><Text style={{{txt}}}>{}</Text></TouchableOpacity>",
+                            jsx_text(chip)
+                        );
+                    }
+                    let _ = writeln!(out, "{ipad}</ScrollView>");
+                }
                 "spacer" => {
                     let size = document::setting(node, "size").parse::<u16>().unwrap_or(24);
                     let _ = writeln!(out, "{ipad}<View style={{{{ height: {size} }}}} />");
@@ -456,13 +503,25 @@ fn emit_rn_bottom_nav(
     }
     let sref = style_expr("styles.bottomNav", &style_name, has_custom);
     let items_raw = document::setting(node, "items");
-    let items: Vec<&str> = if items_raw.trim().is_empty() {
-        vec!["Home", "Explore", "Saved", "Profile"]
+    let items: Vec<String> = if items_raw.trim().is_empty() {
+        vec!["Home".into(), "Explore".into(), "Saved".into(), "Profile".into()]
     } else {
         items_raw
             .lines()
-            .map(|l| l.split('|').next().unwrap_or(l).trim())
-            .filter(|l| !l.is_empty())
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let mut parts = l.split('|');
+                let label = parts.next().unwrap_or("").trim();
+                let _href = parts.next();
+                let icon = parts.next().unwrap_or("").trim();
+                if !label.is_empty() {
+                    label.to_string()
+                } else if !icon.is_empty() {
+                    icon.to_string()
+                } else {
+                    "Tab".into()
+                }
+            })
             .collect()
     };
     let _ = writeln!(out, "{pad}<View style={{{sref}}}>");
@@ -470,7 +529,7 @@ fn emit_rn_bottom_nav(
         let _ = writeln!(
             out,
             "{pad}  <TouchableOpacity style={{styles.bottomNavItem}}><Text style={{styles.bottomNavLabel}}>{}</Text></TouchableOpacity>",
-            jsx_text(label)
+            jsx_text(&label)
         );
     }
     let _ = writeln!(out, "{pad}</View>");
