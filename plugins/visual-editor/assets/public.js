@@ -542,3 +542,48 @@ document.querySelectorAll("form[data-ve-form]").forEach((form) => {
     }
   });
 });
+
+// Dynamic Active Navigation Highlighting in Global Header
+(() => {
+  const header = document.querySelector(".ve-global-header");
+  if (!header) return;
+  const norm = (p) => {
+    const clean = (p || "/").split(/[?#]/)[0].replace(/\/+$/, "");
+    return clean === "" ? "/" : clean.toLowerCase();
+  };
+  const currentPath = norm(window.location.pathname);
+  const links = [...header.querySelectorAll("a.ve-button[href], nav a[href]")].filter((a) => {
+    const href = (a.getAttribute("href") || "").trim();
+    return href.startsWith("/") && !href.startsWith("//");
+  });
+  if (!links.length) return;
+
+  const isSectionMatch = (path, href) => {
+    if (href === "/") return path === "/";
+    if (path === href || path.startsWith(`${href}/`) || path.startsWith(`${href}-`)) return true;
+    const singular = href.endsWith("ies")
+      ? `${href.slice(0, -3)}y`
+      : href.endsWith("s")
+        ? href.slice(0, -1)
+        : "";
+    return Boolean(singular && (path === singular || path.startsWith(`${singular}/`)));
+  };
+
+  let matched = links.find((a) => norm(a.getAttribute("href")) === currentPath);
+  if (!matched) {
+    matched = links.find((a) => isSectionMatch(currentPath, norm(a.getAttribute("href"))));
+  }
+  if (!matched && currentPath !== "/") {
+    matched = links.find((a) => ["/news", "/blog", "/articles", "/posts"].includes(norm(a.getAttribute("href"))));
+  }
+
+  links.forEach((a) => {
+    if (a === matched) {
+      a.setAttribute("aria-current", "page");
+      a.classList.add("is-current-nav");
+    } else {
+      a.removeAttribute("aria-current");
+      a.classList.remove("is-current-nav");
+    }
+  });
+})();

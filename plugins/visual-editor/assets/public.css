@@ -41,6 +41,12 @@ body.ve-canvas-page {
 .ve-global-chrome > .ve-doc {
   min-height: 0;
 }
+.ve-global-header .ve-widget a.ve-button[aria-current="page"],
+.ve-global-header .ve-widget a.is-current-nav {
+  background: color-mix(in srgb, var(--rusto-primary, #1b8271) 12%, transparent);
+  color: var(--rusto-primary, #1b8271);
+  font-weight: 700;
+}
 .ve-doc.ve-mode-mobile.ve-layout-canvas {
   display: flex;
   flex-direction: column;

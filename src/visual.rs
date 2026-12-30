@@ -135,7 +135,7 @@ pub async fn theme_css(pool: &Pool) -> Result<String, AppError> {
         return Ok(String::new());
     }
     let mut css = String::new();
-    for location in ["header", "footer", "single", "page", "archive", "popup"] {
+    for location in ["header", "footer", "archive", "popup"] {
         if location == "popup" {
             for document in popup_documents(pool).await? {
                 css.push_str(&render(&document, &RenderContext::default()).css);
