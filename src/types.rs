@@ -17,6 +17,18 @@ pub struct Field {
     pub value: String,
 }
 
+impl Field {
+    pub fn is_media_field(&self) -> bool {
+        let k = self.key.to_ascii_lowercase();
+        let l = self.label.to_ascii_lowercase();
+        [
+            "photo", "image", "img", "logo", "banner", "cover", "avatar", "icon",
+        ]
+        .iter()
+        .any(|needle| k.contains(needle) || l.contains(needle))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Taxonomy {
     pub slug: String,

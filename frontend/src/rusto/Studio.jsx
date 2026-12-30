@@ -113,8 +113,11 @@ export function Studio({ config }) {
     return m;
   }, [config.icons]);
 
+  const docUrl = config.docUrl || `/admin/visual/${config.postId}/document`;
+  const exportUrl = config.exportUrl !== undefined ? config.exportUrl : `/admin/visual/${config.postId}/export`;
+
   useEffect(() => {
-    fetch(`/admin/visual/${config.postId}/document`)
+    fetch(docUrl)
       .then((r) => r.json())
       .then((data) => {
         const normalized = normalizeDoc(data.document);
@@ -127,7 +130,7 @@ export function Studio({ config }) {
         setStatus("Failed to load document");
         setLoaded(true);
       });
-  }, [config.postId]);
+  }, [docUrl]);
 
   const mutateDoc = useCallback((mutator, recordHistory = true) => {
     setDoc((prev) => {
@@ -148,7 +151,7 @@ export function Studio({ config }) {
     savingRef.current = true;
     setStatus("Saving…");
     try {
-      const resp = await fetch(`/admin/visual/${config.postId}/document`, {
+      const resp = await fetch(docUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csrf_token: config.csrf, document: doc }),
@@ -401,7 +404,12 @@ export function Studio({ config }) {
       setExportBusy(true);
       setCopied(false);
       try {
-        const resp = await fetch(`/admin/visual/${config.postId}/export`, {
+        if (!exportUrl) {
+          setExportCode(JSON.stringify(doc, null, 2));
+          setExportBusy(false);
+          return;
+        }
+        const resp = await fetch(exportUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ csrf_token: config.csrf, format: fmt, document: doc }),

@@ -999,5 +999,127 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         "strict CSP forbids inline style attributes"
     );
 
+    // v2.6.0: Direct Rusto Studio template editing, renaming, unassigning & deleting + CPT Media Picker UI
+    let tpl_editor = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/admin/visual/templates/{book_tpl_id}"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tpl_editor.status(), StatusCode::OK);
+    let tpl_editor_html = body_string(tpl_editor).await;
+    assert!(tpl_editor_html.contains(&format!(
+        "data-doc-url=\"/admin/visual/templates/{book_tpl_id}/document\""
+    )));
+
+    let rename_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/templates/{book_tpl_id}/rename"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&name=Renamed+Book+Template"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rename_resp.status(), StatusCode::SEE_OTHER);
+
+    let updated_tpl = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            { "id": "btitle", "kind": "widget", "widget": "heading", "settings": { "text": "Book: {{title}}", "tag": "h1" } }
+        ]
+    });
+    let save_tpl_doc = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/templates/{book_tpl_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": updated_tpl }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_tpl_doc.status(), StatusCode::NO_CONTENT);
+
+    let dune_after = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/book/dune")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(dune_after.contains("<h1>Book: Dune</h1>"));
+
+    let cpt_new_form = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/admin/types/book/new")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(cpt_new_form.contains("id=\"cpt-media-dialog\""));
+    assert!(cpt_new_form.contains("data-open-media-picker=\"featured_media_id\""));
+
+    let unassign_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/unassign")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&location=single%3Abook"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unassign_resp.status(), StatusCode::SEE_OTHER);
+
+    let del_tpl = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/templates/{book_tpl_id}/delete"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!("csrf_token={csrf}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(del_tpl.status(), StatusCode::SEE_OTHER);
+
     let _ = std::fs::remove_dir_all(dir);
 }

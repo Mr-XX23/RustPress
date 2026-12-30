@@ -254,3 +254,114 @@ if (dashboardRoot && dashboardData) {
     // The server-rendered dashboard stays visible when the payload cannot be read.
   }
 }
+
+// CPT Featured Image & Custom Media Field Visual Picker (+ Inline Upload)
+const mediaDialog = document.getElementById("cpt-media-dialog");
+if (mediaDialog instanceof HTMLDialogElement) {
+  let activeTargetId = "";
+  let activeMode = "url";
+  const grid = document.getElementById("cpt-media-picker-grid");
+  const uploadInput = document.getElementById("cpt-media-upload-file");
+  const uploadBtn = document.getElementById("cpt-media-upload-btn");
+  const uploadStatus = document.getElementById("cpt-media-upload-status");
+
+  const applySelection = (id, url, previewUrl) => {
+    const input = document.getElementById(activeTargetId);
+    if (input instanceof HTMLInputElement) {
+      input.value = activeMode === "id" ? String(id) : url;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (activeMode === "id") {
+      const preview = document.querySelector("[data-featured-preview]");
+      const clearBtn = document.querySelector(`[data-clear-media="${activeTargetId}"]`);
+      if (preview instanceof HTMLImageElement) {
+        preview.src = previewUrl || url;
+        preview.hidden = false;
+      }
+      if (clearBtn instanceof HTMLElement) clearBtn.hidden = false;
+    } else {
+      const preview = document.querySelector(`[data-field-preview="${activeTargetId}"]`);
+      if (preview instanceof HTMLImageElement) {
+        preview.src = previewUrl || url;
+        preview.hidden = !url;
+      }
+    }
+    mediaDialog.close();
+  };
+
+  document.querySelectorAll("[data-open-media-picker]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeTargetId = btn.getAttribute("data-open-media-picker") || "";
+      activeMode = btn.getAttribute("data-picker-mode") || "url";
+      if (uploadStatus) uploadStatus.textContent = "";
+      if (!mediaDialog.open) mediaDialog.showModal();
+    });
+  });
+
+  document.querySelectorAll("[data-close-media-picker]").forEach((btn) => {
+    btn.addEventListener("click", () => mediaDialog.close());
+  });
+
+  document.querySelectorAll("[data-clear-media]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-clear-media") || "";
+      const input = document.getElementById(targetId);
+      if (input instanceof HTMLInputElement) input.value = "";
+      const preview = document.querySelector("[data-featured-preview]");
+      if (preview instanceof HTMLImageElement) {
+        preview.src = "";
+        preview.hidden = true;
+      }
+      if (btn instanceof HTMLElement) btn.hidden = true;
+    });
+  });
+
+  grid?.addEventListener("click", (event) => {
+    const opt = event.target instanceof Element ? event.target.closest("[data-pick-url]") : null;
+    if (!opt) return;
+    applySelection(
+      opt.getAttribute("data-pick-id") || "",
+      opt.getAttribute("data-pick-url") || "",
+      opt.getAttribute("data-pick-preview") || "",
+    );
+  });
+
+  uploadBtn?.addEventListener("click", async () => {
+    if (!(uploadInput instanceof HTMLInputElement) || !uploadInput.files?.length) {
+      if (uploadStatus) uploadStatus.textContent = "Choose a file first.";
+      return;
+    }
+    const fd = new FormData();
+    fd.append("csrf_token", mediaDialog.getAttribute("data-csrf") || "");
+    fd.append("file", uploadInput.files[0]);
+    if (uploadStatus) uploadStatus.textContent = "Uploading…";
+    uploadBtn.setAttribute("disabled", "true");
+    try {
+      const res = await fetch("/admin/media/json", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      if (grid) {
+        const tile = document.createElement("button");
+        tile.type = "button";
+        tile.className = "cpt-media-option";
+        tile.setAttribute("data-pick-id", String(data.id));
+        tile.setAttribute("data-pick-url", data.url);
+        tile.setAttribute("data-pick-preview", data.preview_url || data.url);
+        const img = document.createElement("img");
+        img.src = data.preview_url || data.url;
+        img.alt = data.name || "";
+        const label = document.createElement("span");
+        label.textContent = data.name || "Uploaded";
+        tile.append(img, label);
+        grid.prepend(tile);
+      }
+      uploadInput.value = "";
+      if (uploadStatus) uploadStatus.textContent = "";
+      applySelection(data.id, data.url, data.preview_url || data.url);
+    } catch (err) {
+      if (uploadStatus) uploadStatus.textContent = err instanceof Error ? err.message : "Upload failed.";
+    } finally {
+      uploadBtn.removeAttribute("disabled");
+    }
+  });
+}

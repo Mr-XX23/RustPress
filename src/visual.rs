@@ -295,6 +295,9 @@ async fn build_collection_item(
         for f in crate::types::fields_for(pool, &row.post_type, Some(row.id)).await? {
             fields.insert(f.key, f.value);
         }
+        if !image.is_empty() && fields.get("photo").is_none_or(|v| v.trim().is_empty()) {
+            fields.insert("photo".into(), image.clone());
+        }
     }
     let excerpt = if row.excerpt.trim().is_empty() {
         row.body_markdown
@@ -583,6 +586,76 @@ pub async fn list_assignments(pool: &Pool) -> Result<Vec<(String, i64, String)>,
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+pub async fn unassign(pool: &Pool, location: &str) -> Result<(), AppError> {
+    sqlx::query("DELETE FROM visual_assignments WHERE location = $1")
+        .bind(location)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn load_template(
+    pool: &Pool,
+    id: i64,
+) -> Result<Option<(i64, String, String, Document)>, AppError> {
+    let row = sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT id, name, kind, document FROM visual_templates WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some((id, name, kind, raw)) => {
+            let doc = parse(&raw).map_err(AppError::Invalid)?;
+            Ok(Some((id, name, kind, doc)))
+        }
+        None => Ok(None),
+    }
+}
+
+pub async fn update_template(pool: &Pool, id: i64, raw: &str) -> Result<Document, AppError> {
+    let document = parse(raw).map_err(AppError::Invalid)?;
+    let stored = serde_json::to_string(&document)
+        .map_err(|_| AppError::Invalid("Could not store the template.".into()))?;
+    let updated = sqlx::query("UPDATE visual_templates SET document = $1 WHERE id = $2")
+        .bind(&stored)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::Invalid("Template not found.".into()));
+    }
+    Ok(document)
+}
+
+pub async fn rename_template(pool: &Pool, id: i64, name: &str) -> Result<(), AppError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AppError::Invalid("Enter a template name.".into()));
+    }
+    let updated = sqlx::query("UPDATE visual_templates SET name = $1 WHERE id = $2")
+        .bind(name)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::Invalid("Template not found.".into()));
+    }
+    Ok(())
+}
+
+pub async fn delete_template(pool: &Pool, id: i64) -> Result<bool, AppError> {
+    sqlx::query("DELETE FROM visual_assignments WHERE template_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    let deleted = sqlx::query("DELETE FROM visual_templates WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(deleted.rows_affected() > 0)
 }
 
 pub async fn list_templates(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppError> {

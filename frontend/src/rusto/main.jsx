@@ -47,6 +47,8 @@ if (rootEl) {
         csrf: rootEl.dataset.csrf || "",
         backHref: rootEl.dataset.backHref || "/admin",
         previewHref: rootEl.dataset.previewHref || "/",
+        docUrl: rootEl.dataset.docUrl || `/admin/visual/${rootEl.dataset.postId}/document`,
+        exportUrl: rootEl.dataset.exportUrl ?? `/admin/visual/${rootEl.dataset.postId}/export`,
         widgets,
         icons,
         postTypes,

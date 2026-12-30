@@ -27,9 +27,27 @@
     {% if templates.is_empty() %}
     <p class="muted">No templates yet. Save one from the visual editor.</p>
     {% else %}
-    <ul>
+    <ul class="tpl-list">
       {% for item in templates %}
-      <li><strong>#{{ item.0 }}</strong> · {{ item.1 }} <span class="muted">({{ item.2 }})</span></li>
+      <li class="tpl-row">
+        <div class="tpl-meta">
+          <strong>#{{ item.0 }}</strong>
+          <span class="muted">({{ item.2 }})</span>
+        </div>
+        <form class="tpl-rename-form" method="post" action="/admin/visual/templates/{{ item.0 }}/rename">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label class="visually-hidden" for="tpl-name-{{ item.0 }}">Template name</label>
+          <input id="tpl-name-{{ item.0 }}" name="name" value="{{ item.1 }}" maxlength="80" required>
+          <button class="secondary" type="submit">Rename</button>
+        </form>
+        <div class="row-actions">
+          <a class="button" href="/admin/visual/templates/{{ item.0 }}">Edit in Rusto</a>
+          <form method="post" action="/admin/visual/templates/{{ item.0 }}/delete">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="danger" type="submit">Delete</button>
+          </form>
+        </div>
+      </li>
       {% endfor %}
     </ul>
     {% endif %}
@@ -39,7 +57,17 @@
     {% if !assignments.is_empty() %}
     <ul>
       {% for a in assignments %}
-      <li><code>{{ a.0 }}</code> &rarr; <strong>#{{ a.1 }}</strong> {{ a.2 }}</li>
+      <li>
+        <span><code>{{ a.0 }}</code> &rarr; <strong>#{{ a.1 }}</strong> {{ a.2 }}</span>
+        <div class="row-actions">
+          <a class="button button-secondary" href="/admin/visual/templates/{{ a.1 }}">Edit in Rusto</a>
+          <form method="post" action="/admin/visual/unassign">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="location" value="{{ a.0 }}">
+            <button class="secondary" type="submit">Unassign</button>
+          </form>
+        </div>
+      </li>
       {% endfor %}
     </ul>
     {% endif %}
@@ -54,8 +82,16 @@
         </select>
       </div>
       <div class="field">
-        <label for="template_id">Template id</label>
-        <input id="template_id" name="template_id" inputmode="numeric">
+        <label for="template_id">Template</label>
+        {% if templates.is_empty() %}
+        <input id="template_id" name="template_id" inputmode="numeric" placeholder="Save a template first">
+        {% else %}
+        <select id="template_id" name="template_id">
+          {% for item in templates %}
+          <option value="{{ item.0 }}">#{{ item.0 }} · {{ item.1 }} ({{ item.2 }})</option>
+          {% endfor %}
+        </select>
+        {% endif %}
       </div>
       <button type="submit">Assign template</button>
     </form>

@@ -219,10 +219,27 @@ pub fn router(state: AppState) -> Router {
             get(routes::visual::list_templates_json).post(routes::visual::save_template),
         )
         .route(
+            "/admin/visual/templates/{id}",
+            get(routes::visual::edit_template),
+        )
+        .route(
+            "/admin/visual/templates/{id}/document",
+            get(routes::visual::get_template_document).post(routes::visual::save_template_document),
+        )
+        .route(
+            "/admin/visual/templates/{id}/rename",
+            post(routes::visual::rename_template),
+        )
+        .route(
+            "/admin/visual/templates/{id}/delete",
+            post(routes::visual::delete_template),
+        )
+        .route(
             "/admin/visual/starters",
             post(routes::visual::install_starters),
         )
         .route("/admin/visual/assign", post(routes::visual::assign))
+        .route("/admin/visual/unassign", post(routes::visual::unassign))
         .route("/admin/visual/{id}", get(routes::visual::editor))
         .route(
             "/admin/visual/{id}/document",
@@ -242,6 +259,7 @@ pub fn router(state: AppState) -> Router {
             "/admin/media",
             get(routes::media::library).post(routes::media::upload),
         )
+        .route("/admin/media/json", post(routes::media::upload_json))
         .route("/admin/media/{id}", post(routes::media::update))
         .route("/admin/media/{id}/delete", post(routes::media::delete_item))
         .route(

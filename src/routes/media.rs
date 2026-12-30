@@ -69,6 +69,89 @@ pub async fn library(
     .await
 }
 
+pub async fn upload_json(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    mut multipart: Multipart,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(axum::http::StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !media::can_upload(&session.user) {
+        return Ok(forbidden());
+    }
+    let mut csrf_token = String::new();
+    let mut alt = String::new();
+    let mut original_name = String::new();
+    let mut file_bytes: Option<Vec<u8>> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::Invalid("Could not read the upload.".into()))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        match name.as_str() {
+            "csrf_token" => {
+                csrf_token = field.text().await.unwrap_or_default();
+            }
+            "alt" => {
+                alt = field.text().await.unwrap_or_default();
+            }
+            "file" => {
+                original_name = field.file_name().unwrap_or("upload").to_string();
+                let data = field
+                    .bytes()
+                    .await
+                    .map_err(|_| AppError::Invalid("Could not read the upload.".into()))?;
+                if data.len() > media::MAX_UPLOAD_BYTES {
+                    return Ok((
+                        axum::http::StatusCode::BAD_REQUEST,
+                        axum::Json(serde_json::json!({ "error": "That file is too large." })),
+                    )
+                        .into_response());
+                }
+                file_bytes = Some(data.to_vec());
+            }
+            _ => {}
+        }
+    }
+    if !csrf_ok(&csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let Some(bytes) = file_bytes else {
+        return Ok((
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({ "error": "Choose a file." })),
+        )
+            .into_response());
+    };
+    match media::store(
+        &state.pool,
+        &state.data_dir,
+        session.user.id,
+        &original_name,
+        &alt,
+        &bytes,
+    )
+    .await
+    {
+        Ok(item) => Ok(axum::Json(serde_json::json!({
+            "id": item.id,
+            "url": item.url(),
+            "preview_url": item.preview_url(),
+            "name": item.original_name,
+            "mime": item.mime,
+        }))
+        .into_response()),
+        Err(AppError::Invalid(msg)) => Ok((
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({ "error": msg })),
+        )
+            .into_response()),
+        Err(err) => Err(err),
+    }
+}
+
 pub async fn upload(
     State(state): State<AppState>,
     headers: HeaderMap,

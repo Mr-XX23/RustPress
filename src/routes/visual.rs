@@ -20,6 +20,8 @@ struct EditorTemplate {
     csrf_token: String,
     back_href: String,
     preview_href: String,
+    doc_url: String,
+    export_url: String,
     widgets: String,
     icons_json: String,
     post_types_json: String,
@@ -83,20 +85,29 @@ pub struct AssignForm {
     template_id: String,
 }
 
-pub async fn editor(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<i64>,
-) -> Result<Response, AppError> {
-    let Some((session, post)) = editable(&state, &headers, id).await? else {
-        return Ok(see_other("/admin/login"));
-    };
-    if !visual::enabled(&state.pool).await? {
-        return Ok(see_other(&format!(
-            "/admin/{}s/{}",
-            post.post_type, post.id
-        )));
-    }
+#[derive(Deserialize)]
+pub struct UnassignForm {
+    csrf_token: String,
+    location: String,
+}
+
+#[derive(Deserialize)]
+pub struct RenameTemplateForm {
+    csrf_token: String,
+    name: String,
+}
+
+struct StudioPage {
+    csrf_token: String,
+    post_id: i64,
+    title: String,
+    back_href: String,
+    preview_href: String,
+    doc_url: String,
+    export_url: String,
+}
+
+async fn render_studio_html(state: &AppState, page: StudioPage) -> Result<Response, AppError> {
     let starters: Vec<serde_json::Value> = rustpress_visual_editor::starter_templates()
         .into_iter()
         .filter_map(|(name, kind, raw)| {
@@ -141,11 +152,13 @@ pub async fn editor(
         .unwrap_or_else(|_| "[]".into())
         .replace('<', "\\u003c");
     let html = EditorTemplate {
-        title: post.title,
-        post_id: post.id,
-        csrf_token: session.csrf_token,
-        back_href: format!("/admin/{}s/{}", post.post_type, post.id),
-        preview_href: format!("/admin/visual/{}/preview", post.id),
+        title: page.title,
+        post_id: page.post_id,
+        csrf_token: page.csrf_token,
+        back_href: page.back_href,
+        preview_href: page.preview_href,
+        doc_url: page.doc_url,
+        export_url: page.export_url,
         widgets: rustpress_visual_editor::catalog_json(),
         icons_json: rustpress_visual_editor::icon_catalog_json().replace('<', "\\u003c"),
         post_types_json,
@@ -155,6 +168,144 @@ pub async fn editor(
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;
     Ok(Html(html).into_response())
+}
+
+pub async fn editor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some((session, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !visual::enabled(&state.pool).await? {
+        return Ok(see_other(&format!(
+            "/admin/{}s/{}",
+            post.post_type, post.id
+        )));
+    }
+    render_studio_html(
+        &state,
+        StudioPage {
+            csrf_token: session.csrf_token,
+            post_id: post.id,
+            title: post.title,
+            back_href: format!("/admin/{}s/{}", post.post_type, post.id),
+            preview_href: format!("/admin/visual/{}/preview", post.id),
+            doc_url: format!("/admin/visual/{}/document", post.id),
+            export_url: format!("/admin/visual/{}/export", post.id),
+        },
+    )
+    .await
+}
+
+pub async fn edit_template(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) {
+        return Ok(forbidden());
+    }
+    let Some((tid, name, kind, _)) = visual::load_template(&state.pool, id).await? else {
+        return Ok(see_other("/admin/visual"));
+    };
+    render_studio_html(
+        &state,
+        StudioPage {
+            csrf_token: session.csrf_token,
+            post_id: tid,
+            title: format!("{name} ({kind})"),
+            back_href: "/admin/visual".into(),
+            preview_href: "/".into(),
+            doc_url: format!("/admin/visual/templates/{tid}/document"),
+            export_url: String::new(),
+        },
+    )
+    .await
+}
+
+pub async fn get_template_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !users::is_admin(&session.user) {
+        return Ok(forbidden());
+    }
+    let Some((_, _, _, doc)) = visual::load_template(&state.pool, id).await? else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    Ok(axum::Json(serde_json::json!({ "document": doc })).into_response())
+}
+
+pub async fn save_template_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    axum::Json(body): axum::Json<DocumentBody>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&body.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::update_template(&state.pool, id, &body.document.to_string()).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn rename_template(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<RenameTemplateForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::rename_template(&state.pool, id, &form.name).await?;
+    Ok(see_other("/admin/visual"))
+}
+
+pub async fn delete_template(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<CsrfForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::delete_template(&state.pool, id).await?;
+    Ok(see_other("/admin/visual"))
+}
+
+pub async fn unassign(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<UnassignForm>,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    if !users::is_admin(&session.user) || !csrf_ok(&form.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    visual::unassign(&state.pool, &form.location).await?;
+    Ok(see_other("/admin/visual"))
 }
 
 pub async fn get_document(

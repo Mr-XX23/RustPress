@@ -53,6 +53,9 @@ struct TypeEditTemplate {
     slug: String,
     body_markdown: String,
     status: String,
+    featured_media_id: i64,
+    featured_preview_url: String,
+    media_images: Vec<crate::media::Media>,
     fields: Vec<Field>,
     taxonomies: Vec<TaxField>,
     error: String,
@@ -281,6 +284,24 @@ async fn edit_form(
         None
     };
     let taxonomies = tax_fields(&state.pool, id).await?;
+    let media_images: Vec<crate::media::Media> = crate::media::list(&state.pool)
+        .await?
+        .into_iter()
+        .filter(|m| m.is_image())
+        .collect();
+    let featured_media_id = post
+        .as_ref()
+        .and_then(|post| post.featured_media_id)
+        .unwrap_or(0);
+    let featured_preview_url = if featured_media_id > 0 {
+        media_images
+            .iter()
+            .find(|m| m.id == featured_media_id)
+            .map(|m| m.url())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let html = TypeEditTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
@@ -309,6 +330,9 @@ async fn edit_form(
             .as_ref()
             .map(|post| post.status.clone())
             .unwrap_or_else(|| "draft".into()),
+        featured_media_id,
+        featured_preview_url,
+        media_images,
         fields: types::fields_for(&state.pool, slug, id).await?,
         taxonomies,
         error: error.to_string(),
@@ -347,6 +371,11 @@ async fn save_item(
     } else {
         None
     };
+    let featured_media_id = match form.get("featured_media_id") {
+        Some(raw) if raw.trim().is_empty() || raw.trim() == "0" => None,
+        Some(raw) => raw.trim().parse::<i64>().ok().filter(|id| *id > 0),
+        None => existing.as_ref().and_then(|post| post.featured_media_id),
+    };
     match content::save(
         &state.pool,
         &state.data_dir,
@@ -362,7 +391,7 @@ async fn save_item(
             scheduled_at: "",
             categories: "",
             tags: "",
-            featured_media_id: existing.as_ref().and_then(|post| post.featured_media_id),
+            featured_media_id,
             parent_id: None,
             menu_order: existing.as_ref().map(|post| post.menu_order).unwrap_or(0),
             sticky: false,
