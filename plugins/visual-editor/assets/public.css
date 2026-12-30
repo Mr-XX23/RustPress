@@ -636,6 +636,40 @@ body.ve-canvas-page {
   color: #b91c1c;
   border-color: #fecaca;
 }
+.ve-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ve-comments-empty {
+  margin: 0;
+  color: var(--rusto-muted, #6e7485);
+  font-size: 0.9rem;
+}
+.ve-comments-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ve-comment-item {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #eef0f4;
+}
+.ve-comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+}
+.ve-comment-meta span { color: var(--rusto-muted, #6e7485); font-size: 0.78rem; }
+.ve-comment-item p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: #3a4152; }
 .ve-tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .ve-flip { display: grid; }
 .ve-flip-back { display: none; }

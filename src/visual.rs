@@ -53,11 +53,25 @@ pub async fn save_document(pool: &Pool, post_id: i64, raw: &str) -> Result<Docum
     Ok(document)
 }
 
+pub async fn resolve_post_document(pool: &Pool, post: &Post) -> Result<Option<Document>, AppError> {
+    if let Some(doc) = load_document(pool, post.id).await? {
+        return Ok(Some(doc));
+    }
+    if post.post_type == "page" {
+        return assigned_document(pool, "page").await;
+    }
+    let specific = format!("single:{}", post.post_type);
+    if let Some(doc) = assigned_document(pool, &specific).await? {
+        return Ok(Some(doc));
+    }
+    assigned_document(pool, "single").await
+}
+
 pub async fn render_post(pool: &Pool, post: &Post) -> Result<Option<Rendered>, AppError> {
     if !enabled(pool).await? {
         return Ok(None);
     }
-    let Some(document) = load_document(pool, post.id).await? else {
+    let Some(document) = resolve_post_document(pool, post).await? else {
         return Ok(None);
     };
     let ctx = context_for(pool, post).await?;
@@ -195,6 +209,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         .collect();
     let collections = load_collections(pool, &style).await?;
     let active_item = Some(build_collection_item(pool, post, &style).await?);
+    let comments_html = render_comments_html(pool, post).await?;
     Ok(RenderContext {
         post_id: post.id,
         post_title: post.title.clone(),
@@ -205,6 +220,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         author_name: author.map(|item| item.display_name).unwrap_or_default(),
         site_title: settings::load(pool).await?.title,
         site_logo: String::new(),
+        comments_html,
         posts: cards,
         collections,
         active_item,
@@ -219,6 +235,33 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         globals: load_globals(pool).await?,
         ..RenderContext::default()
     })
+}
+
+async fn render_comments_html(pool: &Pool, post: &Post) -> Result<String, AppError> {
+    let items = crate::comments::list_approved(pool, post.id).await?;
+    let mut out = String::from("<section class=\"ve-comments\">");
+    if items.is_empty() {
+        out.push_str("<p class=\"ve-comments-empty\">No comments yet. Be the first to share your thoughts.</p>");
+    } else {
+        out.push_str("<ul class=\"ve-comments-list\">");
+        for c in &items {
+            out.push_str(&format!(
+                "<li class=\"ve-comment-item\"><div class=\"ve-comment-meta\"><strong>{}</strong></div><p>{}</p></li>",
+                rustpress_visual_editor::escape(&c.author_name),
+                rustpress_visual_editor::escape(&c.body),
+            ));
+        }
+        out.push_str("</ul>");
+    }
+    let discussion = settings::discussion(pool).await?;
+    if discussion.comments_enabled && post.comments_open {
+        let slug = rustpress_visual_editor::escape(&post.slug);
+        out.push_str(&format!(
+            "<form class=\"ve-form ve-form-grid ve-comment-form\" method=\"post\" action=\"/{slug}/comment\"><div class=\"ve-form-field\"><label for=\"ve-c-name\">Your Name</label><input id=\"ve-c-name\" name=\"author_name\" type=\"text\" placeholder=\"Jane Lama\" required></div><div class=\"ve-form-field\"><label for=\"ve-c-email\">Email</label><input id=\"ve-c-email\" name=\"author_email\" type=\"email\" placeholder=\"jane@example.com\" required></div><div class=\"ve-form-field ve-form-span-full\"><label for=\"ve-c-body\">Comment</label><textarea id=\"ve-c-body\" name=\"body\" rows=\"3\" placeholder=\"Write your comment here...\" required></textarea></div><div class=\"ve-form-actions ve-form-span-full\"><button type=\"submit\" class=\"ve-form-submit\">Post Comment</button></div></form>"
+        ));
+    }
+    out.push_str("</section>");
+    Ok(out)
 }
 
 async fn build_collection_item(
@@ -505,10 +548,18 @@ pub async fn save_template(
 }
 
 pub async fn assign(pool: &Pool, location: &str, template_id: i64) -> Result<(), AppError> {
+    let valid_cpt = location.strip_prefix("single:").is_some_and(|slug| {
+        !slug.is_empty()
+            && slug.len() <= 40
+            && slug
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    });
     if !matches!(
         location,
         "header" | "footer" | "single" | "page" | "archive"
-    ) {
+    ) && !valid_cpt
+    {
         return Err(AppError::Invalid("Choose a theme location.".into()));
     }
     sqlx::query(
@@ -520,6 +571,18 @@ pub async fn assign(pool: &Pool, location: &str, template_id: i64) -> Result<(),
     .execute(pool)
     .await?;
     Ok(())
+}
+
+pub async fn list_assignments(pool: &Pool) -> Result<Vec<(String, i64, String)>, AppError> {
+    let rows = sqlx::query_as::<_, (String, i64, String)>(
+        "SELECT a.location, a.template_id, COALESCE(t.name, '')
+         FROM visual_assignments a
+         LEFT JOIN visual_templates t ON t.id = a.template_id
+         ORDER BY a.location",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
 pub async fn list_templates(pool: &Pool) -> Result<Vec<(i64, String, String)>, AppError> {

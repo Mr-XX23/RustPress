@@ -907,5 +907,97 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     let form_json_body = body_string(form_json).await;
     assert!(form_json_body.contains("\"ok\":true"));
 
+    // Phase 3: Theme Builder Per-Post-Type Single Template (Blank Canvas for CPT `single:book`)
+    let book_tpl = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            { "id": "btitle", "kind": "widget", "widget": "heading", "settings": { "text": "{{title}}", "tag": "h1" } },
+            { "id": "bauth", "kind": "widget", "widget": "badge", "settings": { "text": "{{field.writer}}" } },
+            { "id": "bbody", "kind": "widget", "widget": "post-content" }
+        ]
+    });
+    let save_book_tpl = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/templates")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({
+                        "csrf_token": csrf,
+                        "name": "Book Single Canvas",
+                        "kind": "single",
+                        "document": book_tpl
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_book_tpl.status(), StatusCode::NO_CONTENT);
+
+    let tpl_list_body = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/admin/visual/templates")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    let tpl_list: Vec<serde_json::Value> = serde_json::from_str(&tpl_list_body).unwrap();
+    let book_tpl_id = tpl_list
+        .iter()
+        .find(|t| t["name"] == "Book Single Canvas")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+
+    let assign_book = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/assign")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&location=single%3Abook&template_id={book_tpl_id}"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(assign_book.status(), StatusCode::SEE_OTHER);
+
+    let dune_canvas = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/book/dune")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dune_canvas.status(), StatusCode::OK);
+    let dune_html = body_string(dune_canvas).await;
+    assert!(dune_html.contains("class=\"ve-canvas-page\""));
+    assert!(dune_html.contains("<h1>Dune</h1>"));
+    assert!(dune_html.contains("Frank Herbert"));
+    assert!(
+        !dune_html.contains("style=\""),
+        "strict CSP forbids inline style attributes"
+    );
+
     let _ = std::fs::remove_dir_all(dir);
 }

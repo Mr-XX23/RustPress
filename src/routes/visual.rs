@@ -36,6 +36,8 @@ struct LibraryTemplate {
     enabled: bool,
     starters: Vec<String>,
     templates: Vec<(i64, String, String)>,
+    locations: Vec<(String, String)>,
+    assignments: Vec<(String, i64, String)>,
     forms: Vec<(i64, String, String)>,
 }
 
@@ -519,6 +521,21 @@ pub async fn public_asset_css() -> impl IntoResponse {
 }
 
 async fn library_html(state: &AppState, session: &users::Session) -> Result<Response, AppError> {
+    let mut locations = vec![
+        ("header".into(), "Header".into()),
+        ("footer".into(), "Footer".into()),
+        ("single".into(), "Single post (default)".into()),
+        ("page".into(), "Page (default)".into()),
+        ("archive".into(), "Archive".into()),
+    ];
+    for pt in crate::types::list_types(&state.pool).await? {
+        if pt.public {
+            locations.push((
+                format!("single:{}", pt.slug),
+                format!("Single: {} (single:{})", pt.label, pt.slug),
+            ));
+        }
+    }
     let html = LibraryTemplate {
         login: session.user.login.clone(),
         csrf_token: session.csrf_token.clone(),
@@ -529,6 +546,8 @@ async fn library_html(state: &AppState, session: &users::Session) -> Result<Resp
             .map(|(name, kind, _)| format!("{name} ({kind})"))
             .collect(),
         templates: visual::list_templates(&state.pool).await?,
+        locations,
+        assignments: visual::list_assignments(&state.pool).await?,
         forms: visual::list_forms(&state.pool).await?,
     }
     .render()

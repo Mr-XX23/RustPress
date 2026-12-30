@@ -29,23 +29,28 @@
     {% else %}
     <ul>
       {% for item in templates %}
-      <li>{{ item.1 }} · {{ item.2 }}</li>
+      <li><strong>#{{ item.0 }}</strong> · {{ item.1 }} <span class="muted">({{ item.2 }})</span></li>
       {% endfor %}
     </ul>
     {% endif %}
   </section>
   <section class="panel">
     <h2>Theme builder</h2>
+    {% if !assignments.is_empty() %}
+    <ul>
+      {% for a in assignments %}
+      <li><code>{{ a.0 }}</code> &rarr; <strong>#{{ a.1 }}</strong> {{ a.2 }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
     <form method="post" action="/admin/visual/assign">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
         <label for="location">Location</label>
         <select id="location" name="location">
-          <option value="header">Header</option>
-          <option value="footer">Footer</option>
-          <option value="single">Single post</option>
-          <option value="page">Page</option>
-          <option value="archive">Archive</option>
+          {% for loc in locations %}
+          <option value="{{ loc.0 }}">{{ loc.1 }}</option>
+          {% endfor %}
         </select>
       </div>
       <div class="field">
