@@ -37,6 +37,10 @@ body.ve-canvas-page {
   min-height: 100dvh;
   gap: 0;
 }
+.ve-global-chrome > .ve-doc.ve-layout-canvas,
+.ve-global-chrome > .ve-doc {
+  min-height: 0;
+}
 .ve-doc.ve-mode-mobile.ve-layout-canvas {
   display: flex;
   flex-direction: column;

@@ -395,9 +395,11 @@ pub async fn canvas_chrome(pool: &Pool, post: &Post) -> Result<(String, String),
     }
     let header = assigned_html(pool, "header", Some(post))
         .await?
+        .map(|h| format!("<div class=\"ve-global-chrome ve-global-header\">{h}</div>"))
         .unwrap_or_default();
     let footer = assigned_html(pool, "footer", Some(post))
         .await?
+        .map(|f| format!("<div class=\"ve-global-chrome ve-global-footer\">{f}</div>"))
         .unwrap_or_default();
     Ok((header, footer))
 }
