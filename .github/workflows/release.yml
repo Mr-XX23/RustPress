@@ -1,0 +1,71 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            bin: rustpress.exe
+          - os: ubuntu-latest
+            target: linux-x64
+            bin: rustpress
+          - os: macos-latest
+            target: macos-arm64
+            bin: rustpress
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+        run: cargo build --release --bin rustpress
+
+      - name: Package Windows bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $stage = "dist/stage"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item "target/release/rustpress.exe" "$stage/rustpress.exe"
+          if (Test-Path "themes") { Copy-Item "themes" "$stage/themes" -Recurse }
+          @"
+          @echo off
+          echo Starting RustPress on http://127.0.0.1:8080 ...
+          start "" http://127.0.0.1:8080
+          "%~dp0rustpress.exe"
+          pause
+          "@ | Set-Content "$stage/start-rustpress.bat" -Encoding ASCII
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/rustpress-$tag-${{ matrix.target }}.zip" -Force
+
+      - name: Package Unix bundle
+        if: runner.os != 'Windows'
+        run: |
+          TAG="${{ github.ref_name }}"
+          mkdir -p dist/stage
+          cp target/release/rustpress dist/stage/rustpress
+          chmod +x dist/stage/rustpress
+          [ -d themes ] && cp -r themes dist/stage/themes
+          tar -czf "dist/rustpress-${TAG}-${{ matrix.target }}.tar.gz" -C dist/stage .
+
+      - name: Upload asset to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/rustpress-*
