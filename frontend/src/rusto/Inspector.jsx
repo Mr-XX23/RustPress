@@ -31,6 +31,7 @@ export function Inspector({
   node,
   doc,
   icons,
+  postTypes,
   device,
   activeState,
   hasCopiedStyle,
@@ -160,6 +161,72 @@ export function Inspector({
               />
             </Row>
 
+            {node.kind === "container" ? (
+              <>
+                <div className="rusto-grid-2">
+                  <Row label="Container role">
+                    <select
+                      value={node.settings.role || ""}
+                      onChange={(e) => setSetting("role", e.target.value)}
+                    >
+                      <option value="">Normal Container</option>
+                      <option value="modal">Modal Dialog</option>
+                      <option value="drawer">Slide-Over Drawer</option>
+                      <option value="sidebar">Responsive Mobile Sidebar</option>
+                    </select>
+                  </Row>
+                  {node.settings.role === "drawer" ? (
+                    <Row label="Drawer side">
+                      <select
+                        value={node.settings.drawer_side || "right"}
+                        onChange={(e) => setSetting("drawer_side", e.target.value)}
+                      >
+                        <option value="right">Right</option>
+                        <option value="left">Left</option>
+                      </select>
+                    </Row>
+                  ) : (
+                    <Row label="Container ID (for triggers)">
+                      <input value={node.id} readOnly />
+                    </Row>
+                  )}
+                </div>
+                <div className="rusto-grid-2">
+                  <Row label="CMS Collection Loop">
+                    <select
+                      value={node.settings.collection || ""}
+                      onChange={(e) => setSetting("collection", e.target.value)}
+                    >
+                      <option value="">None (static children)</option>
+                      {(postTypes && postTypes.length
+                        ? postTypes
+                        : [
+                            { slug: "post", label: "Posts" },
+                            { slug: "page", label: "Pages" },
+                            { slug: "all", label: "All Published Content" },
+                          ]
+                      ).map((pt) => (
+                        <option key={pt.slug} value={pt.slug}>
+                          {pt.label} ({pt.slug})
+                        </option>
+                      ))}
+                    </select>
+                  </Row>
+                  {node.settings.collection ? (
+                    <Row label="Max items">
+                      <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={node.settings.limit || "12"}
+                        onChange={(e) => setSetting("limit", e.target.value)}
+                      />
+                    </Row>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
             {node.kind === "column" ? (
               <Row label={`Column width (${node.settings.width || 100}%)`}>
                 <input
@@ -258,6 +325,26 @@ export function Inspector({
                             ))}
                           </select>
                         </Row>
+                        <Row label="Click action">
+                          <select
+                            value={node.settings.action || ""}
+                            onChange={(e) => setSetting("action", e.target.value)}
+                          >
+                            <option value="">Navigate to Link URL</option>
+                            <option value="open-dialog">Open Modal / Drawer</option>
+                            <option value="close-dialog">Close Dialog</option>
+                            <option value="toggle-sidebar">Toggle Mobile Sidebar</option>
+                          </select>
+                        </Row>
+                        {node.settings.action === "open-dialog" || node.settings.action === "toggle-sidebar" ? (
+                          <Row label="Target container ID">
+                            <input
+                              value={node.settings.target || ""}
+                              placeholder="e.g. c12"
+                              onChange={(e) => setSetting("target", e.target.value)}
+                            />
+                          </Row>
+                        ) : null}
                       </div>
                     ) : (
                       <Row label="Action button label">
@@ -298,6 +385,13 @@ export function Inspector({
                         value={node.settings.kbd || ""}
                         placeholder="Ctrl K"
                         onChange={(e) => setSetting("kbd", e.target.value)}
+                      />
+                    </Row>
+                    <Row label="Live filter target">
+                      <input
+                        value={node.settings.filter_target || ""}
+                        placeholder="auto or container ID"
+                        onChange={(e) => setSetting("filter_target", e.target.value)}
                       />
                     </Row>
                   </div>
@@ -501,11 +595,16 @@ export function Inspector({
                     value={node.settings.dynamic || ""}
                     onChange={(e) => setSetting("dynamic", e.target.value)}
                   >
-                    <option value="">Static content</option>
-                    <option value="post_title">Post / Page Title</option>
-                    <option value="post_excerpt">Post Excerpt</option>
+                    <option value="">Static (or &#123;&#123;title&#125;&#125; / &#123;&#123;field.key&#125;&#125;)</option>
+                    <option value="post_title">Page Title</option>
+                    <option value="post_excerpt">Page Excerpt</option>
                     <option value="site_title">Site Title</option>
                     <option value="author">Author Name</option>
+                    <option value="item_title">Loop Item Title</option>
+                    <option value="item_excerpt">Loop Item Excerpt</option>
+                    <option value="item_type">Loop Item Post Type</option>
+                    <option value="item_slug">Loop Item Slug</option>
+                    <option value="item_date">Loop Item Date</option>
                   </select>
                 </Row>
               </>

@@ -10,7 +10,7 @@ pub use document::{Document, MAX_DOCUMENT_BYTES, Node, StateStyles, Style, empty
 pub use export::{export_html, export_react_native};
 pub use icons::catalog_json as icon_catalog_json;
 pub use motion::{CustomKeyframe, MotionConfig};
-pub use render::{LinkItem, PostCard, RenderContext, Rendered, escape, render};
+pub use render::{CollectionItem, LinkItem, PostCard, RenderContext, Rendered, escape, render};
 pub use widgets::{WIDGETS, catalog_json};
 
 pub const PLUGIN_ID: &str = "visual-editor";

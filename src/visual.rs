@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use rustpress_visual_editor::{
-    Document, LinkItem, PostCard, RenderContext, Rendered, parse, render,
+    CollectionItem, Document, LinkItem, PostCard, RenderContext, Rendered, parse, render,
 };
 
 use crate::content::{self, Post};
@@ -193,6 +193,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
             href: item.href,
         })
         .collect();
+    let collections = load_collections(pool, &style).await?;
     Ok(RenderContext {
         post_id: post.id,
         post_title: post.title.clone(),
@@ -204,6 +205,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         site_title: settings::load(pool).await?.title,
         site_logo: String::new(),
         posts: cards,
+        collections,
         categories,
         pages,
         tags,
@@ -215,6 +217,72 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         globals: load_globals(pool).await?,
         ..RenderContext::default()
     })
+}
+
+async fn load_collections(
+    pool: &Pool,
+    permalink_style: &str,
+) -> Result<BTreeMap<String, Vec<CollectionItem>>, AppError> {
+    let mut type_slugs = vec!["post".to_string(), "page".to_string()];
+    for pt in crate::types::list_types(pool).await? {
+        if pt.public && !type_slugs.contains(&pt.slug) {
+            type_slugs.push(pt.slug);
+        }
+    }
+    let mut collections = BTreeMap::new();
+    let mut all_items = Vec::new();
+    for slug in type_slugs {
+        let rows = content::list_published(pool, &slug).await?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            let image = match row.featured_media_id {
+                Some(id) => media::find_by_id(pool, id)
+                    .await?
+                    .map(|m| m.url())
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
+            let href = if row.post_type == "post" {
+                content::permalink(permalink_style, &row)
+            } else if row.post_type == "page" {
+                format!("/{}", row.slug)
+            } else {
+                format!("/{}/{}", row.post_type, row.slug)
+            };
+            let mut fields = BTreeMap::new();
+            if !matches!(row.post_type.as_str(), "post" | "page") {
+                for f in crate::types::fields_for(pool, &row.post_type, Some(row.id)).await? {
+                    fields.insert(f.key, f.value);
+                }
+            }
+            let excerpt = if row.excerpt.trim().is_empty() {
+                row.body_markdown
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or("")
+                    .chars()
+                    .take(140)
+                    .collect()
+            } else {
+                row.excerpt.clone()
+            };
+            let item = CollectionItem {
+                title: row.title,
+                slug: row.slug,
+                href,
+                excerpt,
+                post_type: row.post_type,
+                image,
+                date: row.published_at.unwrap_or_default(),
+                fields,
+            };
+            all_items.push(item.clone());
+            items.push(item);
+        }
+        collections.insert(slug, items);
+    }
+    collections.insert("all".into(), all_items);
+    Ok(collections)
 }
 
 pub async fn list_templates_full(

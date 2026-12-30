@@ -966,6 +966,7 @@ export function Studio({ config }) {
           node={selectedNode}
           doc={doc}
           icons={config.icons}
+          postTypes={config.postTypes}
           device={device}
           activeState={activeState}
           hasCopiedStyle={Boolean(styleClipboard)}

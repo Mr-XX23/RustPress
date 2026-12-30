@@ -86,6 +86,31 @@ document.querySelectorAll("dialog.ve-popup").forEach((dialog) => {
   }
 });
 
+const syncCardVisibility = (container) => {
+  if (!container) return;
+  const cards = [...container.children].filter(
+    (el) => !el.classList.contains("ve-search-empty") && !el.classList.contains("ve-empty-collection"),
+  );
+  let visibleCount = 0;
+  cards.forEach((card) => {
+    const hidden = card.dataset.searchHidden === "1" || card.dataset.chipHidden === "1";
+    card.hidden = hidden;
+    if (!hidden) visibleCount++;
+  });
+  let empty = container.querySelector(":scope > .ve-search-empty");
+  if (cards.length > 0 && visibleCount === 0) {
+    if (!empty) {
+      empty = document.createElement("p");
+      empty.className = "ve-search-empty";
+      empty.textContent = "No matching items.";
+      container.appendChild(empty);
+    }
+    empty.hidden = false;
+  } else if (empty) {
+    empty.hidden = true;
+  }
+};
+
 document.querySelectorAll("[data-filter-chips]").forEach((group) => {
   const buttons = [...group.querySelectorAll(".ve-filter-chip")];
   const widget = group.closest(".ve-widget");
@@ -102,17 +127,145 @@ document.querySelectorAll("[data-filter-chips]").forEach((group) => {
       });
       if (targetList) {
         [...targetList.children].forEach((card) => {
+          if (card.classList.contains("ve-search-empty")) return;
           if (wanted === "all" || wanted === "") {
-            card.hidden = false;
+            card.dataset.chipHidden = "0";
             return;
           }
           const badges = [...card.querySelectorAll(".ve-badge")].map((b) =>
             (b.textContent || "").trim().toLowerCase(),
           );
-          card.hidden = !badges.some((b) => b === wanted);
+          card.dataset.chipHidden = badges.some((b) => b === wanted) ? "0" : "1";
         });
+        syncCardVisibility(targetList);
       }
     });
+  });
+});
+
+// Live Search Filtering on Rusto `input` widgets
+const resolveSearchTarget = (input) => {
+  const target = (input.getAttribute("data-live-search") || "").trim();
+  if (target && target !== "auto") {
+    return (
+      document.querySelector(`[data-ve="${CSS.escape(target)}"]`) ||
+      document.getElementById(target)
+    );
+  }
+  const docRoot = input.closest(".ve-doc") || document;
+  const explicitCollection = docRoot.querySelector("[data-collection]");
+  if (explicitCollection) return explicitCollection;
+  const chipSibling = docRoot.querySelector("[data-filter-chips]")?.closest(".ve-widget")?.nextElementSibling;
+  if (chipSibling?.classList.contains("ve-container")) return chipSibling;
+  return [...docRoot.querySelectorAll(".ve-container")].find(
+    (c) => c.children.length >= 2 && !c.matches("aside.ve-sidebar"),
+  ) || null;
+};
+
+document.querySelectorAll("input[data-live-search]").forEach((input) => {
+  const apply = () => {
+    const list = resolveSearchTarget(input);
+    if (!list) return;
+    const q = input.value.trim().toLowerCase();
+    [...list.children].forEach((card) => {
+      if (card.classList.contains("ve-search-empty")) return;
+      if (!q) {
+        card.dataset.searchHidden = "0";
+      } else {
+        const hay = (card.textContent || "").toLowerCase();
+        card.dataset.searchHidden = hay.includes(q) ? "0" : "1";
+      }
+    });
+    syncCardVisibility(list);
+  };
+  input.addEventListener("input", apply);
+});
+
+const kbdInput = document.querySelector("input[data-kbd]");
+if (kbdInput) {
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      kbdInput.focus();
+      kbdInput.select();
+    }
+  });
+}
+
+// Native <dialog> Modal & Drawer Triggers (with progressive enhancement fallbacks)
+document.querySelectorAll("[data-open-dialog]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const id = btn.getAttribute("data-open-dialog") || "";
+    const dlg = document.getElementById(`ve-dlg-${id}`) || document.getElementById(id);
+    if (dlg instanceof HTMLDialogElement && !dlg.open) {
+      dlg.showModal();
+    }
+  });
+});
+
+document.querySelectorAll("[data-dialog-close]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const dlg = btn.closest("dialog");
+    if (dlg instanceof HTMLDialogElement && dlg.open) {
+      dlg.close("close");
+    }
+  });
+});
+
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const isOutside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog.ve-dialog[closedby="any"]').forEach((dlg) => {
+    let pressedOutside = false;
+    dlg.addEventListener("pointerdown", (e) => {
+      pressedOutside = isOutside(e, dlg);
+    });
+    dlg.addEventListener("pointerup", (e) => {
+      if (pressedOutside && isOutside(e, dlg)) dlg.close("backdrop");
+    });
+  });
+}
+
+// Responsive Mobile Sidebar Drawer
+document.querySelectorAll("aside[data-sidebar-drawer]").forEach((aside) => {
+  const id = aside.id;
+  if (!id) return;
+  const toggles = [...document.querySelectorAll(`[data-sidebar-toggle="${CSS.escape(id)}"]`)];
+  const backdrop = document.querySelector(`[data-sidebar-backdrop="${CSS.escape(id)}"]`);
+  const closeBtn = document.querySelector(`[data-sidebar-close="${CSS.escape(id)}"]`);
+  let opener = null;
+
+  const setOpen = (open) => {
+    aside.classList.toggle("is-open", open);
+    if (backdrop) backdrop.hidden = !open;
+    toggles.forEach((t) => t.setAttribute("aria-expanded", open ? "true" : "false"));
+    if (open) {
+      aside.setAttribute("role", "dialog");
+      aside.setAttribute("aria-modal", "true");
+      closeBtn?.focus({ preventScroll: true });
+    } else {
+      aside.removeAttribute("role");
+      aside.removeAttribute("aria-modal");
+      opener?.focus?.();
+      opener = null;
+    }
+  };
+
+  toggles.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = !aside.classList.contains("is-open");
+      if (next) opener = btn;
+      setOpen(next);
+    });
+  });
+  backdrop?.addEventListener("click", () => setOpen(false));
+  closeBtn?.addEventListener("click", () => setOpen(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && aside.classList.contains("is-open")) {
+      setOpen(false);
+    }
   });
 });
 

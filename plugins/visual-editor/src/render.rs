@@ -18,6 +18,18 @@ pub struct PostCard {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct CollectionItem {
+    pub title: String,
+    pub slug: String,
+    pub href: String,
+    pub excerpt: String,
+    pub post_type: String,
+    pub image: String,
+    pub date: String,
+    pub fields: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct RenderContext {
     pub post_id: i64,
     pub post_title: String,
@@ -34,6 +46,8 @@ pub struct RenderContext {
     pub next_href: String,
     pub comments_html: String,
     pub posts: Vec<PostCard>,
+    pub collections: BTreeMap<String, Vec<CollectionItem>>,
+    pub active_item: Option<CollectionItem>,
     pub categories: Vec<LinkItem>,
     pub pages: Vec<LinkItem>,
     pub tags: Vec<LinkItem>,
@@ -62,7 +76,7 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
         if document.mode == "mobile" { "mobile" } else { "web" }
     );
     for node in &document.elements {
-        render_node(node, ctx, &mut html, &mut css);
+        render_node(node, ctx, &mut html, &mut css, true);
     }
     html.push_str("</div>");
     if let Some(bg) = document.settings.get("background")
@@ -74,8 +88,16 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     Rendered { html, css, layout }
 }
 
-fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut String) {
-    write_css(node, css);
+fn render_node(
+    node: &Node,
+    ctx: &RenderContext,
+    html: &mut String,
+    css: &mut String,
+    emit_css: bool,
+) {
+    if emit_css {
+        write_css(node, css);
+    }
     let legacy_motion = node
         .style
         .desktop
@@ -93,18 +115,65 @@ fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut St
             ));
             html.push_str("<div class=\"ve-row\">");
             for child in &node.children {
-                render_node(child, ctx, html, css);
+                render_node(child, ctx, html, css, emit_css);
             }
             html.push_str("</div></section>");
         }
         "container" => {
+            let role = document::setting(node, "role");
+            let collection = document::setting(node, "collection").trim();
+            if matches!(role, "modal" | "drawer") {
+                let dlg_id = format!("ve-dlg-{}", safe_id(&node.id));
+                let side = if role == "drawer" && document::setting(node, "drawer_side") == "left" {
+                    " ve-drawer-left"
+                } else {
+                    ""
+                };
+                let title = if node.name.trim().is_empty() {
+                    if role == "drawer" { "Drawer" } else { "Modal" }
+                } else {
+                    node.name.trim()
+                };
+                html.push_str(&format!(
+                    "<dialog class=\"ve-dialog ve-dialog-{role}{side}\" id=\"{dlg_id}\" data-dialog-role=\"{role}\" closedby=\"any\" aria-labelledby=\"{dlg_id}-title\"><div class=\"ve-dialog-surface ve-{}{hide}\" data-ve=\"{}\"><header class=\"ve-dialog-head\"><h1 id=\"{dlg_id}-title\" class=\"ve-dialog-title\">{}</h1><button type=\"button\" class=\"ve-dialog-close\" data-dialog-close autofocus aria-label=\"Close\">{}</button></header><div class=\"ve-dialog-body\">",
+                    node.id,
+                    node.id,
+                    escape(title),
+                    crate::icons::svg("x", 16)
+                ));
+                render_container_children(node, ctx, collection, html, css, emit_css);
+                html.push_str("</div></div></dialog>");
+                return;
+            }
+            if role == "sidebar" {
+                let sb_id = format!("ve-sb-{}", safe_id(&node.id));
+                let label = if node.name.trim().is_empty() {
+                    "Navigation"
+                } else {
+                    node.name.trim()
+                };
+                html.push_str(&format!(
+                    "<button type=\"button\" class=\"ve-sidebar-toggle\" data-sidebar-toggle=\"{sb_id}\" aria-expanded=\"false\" aria-controls=\"{sb_id}\">{}<span>Menu</span></button><div class=\"ve-sidebar-backdrop\" data-sidebar-backdrop=\"{sb_id}\" hidden></div><aside class=\"ve-container ve-sidebar ve-{}{hide}{motion_classes}\" id=\"{sb_id}\" data-ve=\"{}\" data-sidebar-drawer aria-label=\"{}\"{motion_attrs}><button type=\"button\" class=\"ve-sidebar-close\" data-sidebar-close=\"{sb_id}\" aria-label=\"Close menu\">{}</button>",
+                    crate::icons::svg("menu", 16),
+                    node.id,
+                    node.id,
+                    escape(label),
+                    crate::icons::svg("x", 16)
+                ));
+                render_container_children(node, ctx, collection, html, css, emit_css);
+                html.push_str("</aside>");
+                return;
+            }
+            let coll_attr = if collection.is_empty() {
+                String::new()
+            } else {
+                format!(" data-collection=\"{}\"", escape(collection))
+            };
             html.push_str(&format!(
-                "<div class=\"ve-container ve-{}{hide}{motion_classes}\" data-ve=\"{}\"{motion_attrs}>",
+                "<div class=\"ve-container ve-{}{hide}{motion_classes}\" data-ve=\"{}\"{coll_attr}{motion_attrs}>",
                 node.id, node.id
             ));
-            for child in &node.children {
-                render_node(child, ctx, html, css);
-            }
+            render_container_children(node, ctx, collection, html, css, emit_css);
             html.push_str("</div>");
         }
         "column" => {
@@ -115,7 +184,7 @@ fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut St
                 node.id, node.id
             ));
             for child in &node.children {
-                render_node(child, ctx, html, css);
+                render_node(child, ctx, html, css, emit_css);
             }
             html.push_str("</div>");
         }
@@ -130,6 +199,43 @@ fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut St
             html.push_str("</div>");
         }
         _ => {}
+    }
+}
+
+fn render_container_children(
+    node: &Node,
+    ctx: &RenderContext,
+    collection: &str,
+    html: &mut String,
+    css: &mut String,
+    emit_css: bool,
+) {
+    if collection.is_empty() {
+        for child in &node.children {
+            render_node(child, ctx, html, css, emit_css);
+        }
+        return;
+    }
+    let limit = document::setting(node, "limit")
+        .parse::<usize>()
+        .unwrap_or(12)
+        .clamp(1, 50);
+    let items: &[CollectionItem] = ctx
+        .collections
+        .get(collection)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if items.is_empty() {
+        html.push_str("<p class=\"ve-empty-collection\">No published items yet.</p>");
+        return;
+    }
+    for (idx, item) in items.iter().take(limit).enumerate() {
+        let mut loop_ctx = ctx.clone();
+        loop_ctx.active_item = Some(item.clone());
+        let child_css = emit_css && idx == 0;
+        for child in &node.children {
+            render_node(child, &loop_ctx, html, css, child_css);
+        }
     }
 }
 
@@ -151,16 +257,22 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
         "text" | "read-more" => format!("<div class=\"ve-text\">{}</div>", rich(&text)),
         "image" | "featured-image" | "site-logo" => {
             let src = if node.widget == "featured-image" {
-                ctx.featured_url.clone()
+                ctx.active_item
+                    .as_ref()
+                    .map(|i| i.image.clone())
+                    .unwrap_or_else(|| ctx.featured_url.clone())
             } else if node.widget == "site-logo" && document::setting(node, "src").is_empty() {
                 ctx.site_logo.clone()
             } else {
-                safe_url(document::setting(node, "src"))
+                safe_url(&interpolate(document::setting(node, "src"), ctx))
             };
             let alt = if node.widget == "featured-image" {
-                ctx.featured_alt.clone()
+                ctx.active_item
+                    .as_ref()
+                    .map(|i| i.title.clone())
+                    .unwrap_or_else(|| ctx.featured_alt.clone())
             } else {
-                document::setting(node, "alt").to_string()
+                interpolate(document::setting(node, "alt"), ctx)
             };
             if src.is_empty() {
                 String::new()
@@ -174,7 +286,10 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
         }
         "video" => video_html(document::setting(node, "src")),
         "button" => {
-            let href = safe_url(document::setting(node, "href"));
+            let action = document::setting(node, "action");
+            let target = safe_id(document::setting(node, "target"));
+            let raw_href = interpolate(document::setting(node, "href"), ctx);
+            let href = safe_url(&raw_href);
             let href = if href.is_empty() { "#".into() } else { href };
             let variant = match document::setting(node, "variant") {
                 "secondary" | "outline" | "ghost" | "white" => document::setting(node, "variant"),
@@ -201,10 +316,21 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             } else {
                 String::new()
             };
-            format!(
-                "<a class=\"ve-button ve-btn-{variant}\" href=\"{}\"{aria}>{icon_html}{label_html}</a>",
-                escape(&href),
-            )
+            match action {
+                "open-dialog" if !target.is_empty() => format!(
+                    "<button type=\"button\" class=\"ve-button ve-btn-{variant}\" command=\"show-modal\" commandfor=\"ve-dlg-{target}\" data-open-dialog=\"{target}\"{aria}>{icon_html}{label_html}</button>"
+                ),
+                "close-dialog" => format!(
+                    "<button type=\"button\" class=\"ve-button ve-btn-{variant}\" data-dialog-close{aria}>{icon_html}{label_html}</button>"
+                ),
+                "toggle-sidebar" if !target.is_empty() => format!(
+                    "<button type=\"button\" class=\"ve-button ve-btn-{variant}\" data-sidebar-toggle=\"ve-sb-{target}\" aria-controls=\"ve-sb-{target}\" aria-expanded=\"false\"{aria}>{icon_html}{label_html}</button>"
+                ),
+                _ => format!(
+                    "<a class=\"ve-button ve-btn-{variant}\" href=\"{}\"{aria}>{icon_html}{label_html}</a>",
+                    escape(&href),
+                ),
+            }
         }
         "divider" => "<hr>".into(),
         "spacer" => {
@@ -328,29 +454,35 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             out.push_str("</div>");
             out
         }
-        "card" => format!(
-            "<div class=\"ve-card\">{}<h3>{}</h3><p>{}</p>{}</div>",
-            if document::setting(node, "src").is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
-                    escape(&safe_url(document::setting(node, "src"))),
-                    escape(&text)
-                )
-            },
-            escape(&text),
-            escape(document::setting(node, "body")),
-            if document::setting(node, "label").is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<a class=\"ve-button\" href=\"{}\">{}</a>",
-                    escape(&safe_url(document::setting(node, "href"))),
-                    escape(document::setting(node, "label"))
-                )
-            }
-        ),
+        "card" => {
+            let card_src = safe_url(&interpolate(document::setting(node, "src"), ctx));
+            let card_body = interpolate(document::setting(node, "body"), ctx);
+            let card_label = interpolate(document::setting(node, "label"), ctx);
+            let card_href = safe_url(&interpolate(document::setting(node, "href"), ctx));
+            format!(
+                "<div class=\"ve-card\">{}<h3>{}</h3><p>{}</p>{}</div>",
+                if card_src.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
+                        escape(&card_src),
+                        escape(&text)
+                    )
+                },
+                escape(&text),
+                escape(&card_body),
+                if card_label.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "<a class=\"ve-button\" href=\"{}\">{}</a>",
+                        escape(if card_href.is_empty() { "#" } else { &card_href }),
+                        escape(&card_label)
+                    )
+                }
+            )
+        }
         "app-bar" => format!(
             "<header class=\"ve-app-bar\"><strong>{}</strong>{}</header>",
             escape(if text.is_empty() { "App" } else { &text }),
@@ -423,8 +555,31 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             } else {
                 format!("<kbd class=\"ve-input-kbd\">{}</kbd>", escape(kbd))
             };
+            let raw_target = document::setting(node, "filter_target").trim();
+            let filter_target = if !raw_target.is_empty() {
+                safe_id(raw_target)
+            } else if icon_name == "search" {
+                "auto".into()
+            } else {
+                String::new()
+            };
+            let input_type = if !filter_target.is_empty() || icon_name == "search" {
+                "search"
+            } else {
+                "text"
+            };
+            let filter_attr = if filter_target.is_empty() {
+                String::new()
+            } else {
+                format!(" data-live-search=\"{}\"", escape(&filter_target))
+            };
+            let kbd_attr = if kbd.is_empty() {
+                String::new()
+            } else {
+                format!(" data-kbd=\"{}\"", escape(kbd))
+            };
             format!(
-                "<label class=\"ve-input-field\">{label_html}<span class=\"ve-input-wrap\">{icon_html}<input type=\"text\" placeholder=\"{}\">{kbd_html}</span></label>",
+                "<label class=\"ve-input-field\">{label_html}<span class=\"ve-input-wrap\">{icon_html}<input type=\"{input_type}\" placeholder=\"{}\"{filter_attr}{kbd_attr}>{kbd_html}</span></label>",
                 escape(document::setting(node, "body"))
             )
         }
@@ -736,13 +891,54 @@ fn hide_class(node: &Node) -> String {
 }
 
 fn dynamic(node: &Node, key: &str, ctx: &RenderContext) -> String {
-    match document::setting(node, "dynamic") {
+    let binding = document::setting(node, "dynamic");
+    if let Some(item) = &ctx.active_item {
+        match binding {
+            "item_title" => return item.title.clone(),
+            "item_excerpt" => return item.excerpt.clone(),
+            "item_href" => return item.href.clone(),
+            "item_slug" => return item.slug.clone(),
+            "item_type" => return item.post_type.clone(),
+            "item_date" => return item.date.clone(),
+            "item_image" => return item.image.clone(),
+            other if other.starts_with("field:") => {
+                let field_key = other.trim_start_matches("field:");
+                return item.fields.get(field_key).cloned().unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    match binding {
         "post_title" => ctx.post_title.clone(),
         "post_excerpt" => ctx.post_excerpt.clone(),
         "site_title" => ctx.site_title.clone(),
         "author" => ctx.author_name.clone(),
-        _ => document::setting(node, key).to_string(),
+        _ => interpolate(document::setting(node, key), ctx),
     }
+}
+
+fn interpolate(raw: &str, ctx: &RenderContext) -> String {
+    let Some(item) = &ctx.active_item else {
+        return raw.to_string();
+    };
+    if !raw.contains("{{") {
+        return raw.to_string();
+    }
+    let mut out = raw
+        .replace("{{title}}", &item.title)
+        .replace("{{excerpt}}", &item.excerpt)
+        .replace("{{href}}", &item.href)
+        .replace("{{slug}}", &item.slug)
+        .replace("{{type}}", &item.post_type)
+        .replace("{{date}}", &item.date)
+        .replace("{{image}}", &item.image);
+    for (k, v) in &item.fields {
+        let token = format!("{{{{field.{k}}}}}");
+        if out.contains(&token) {
+            out = out.replace(&token, v);
+        }
+    }
+    out
 }
 
 fn video_html(src: &str) -> String {

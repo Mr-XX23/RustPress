@@ -22,6 +22,7 @@ struct EditorTemplate {
     preview_href: String,
     widgets: String,
     icons_json: String,
+    post_types_json: String,
     starters_json: String,
     saved_templates_json: String,
 }
@@ -124,6 +125,19 @@ pub async fn editor(
     let saved_templates_json = serde_json::to_string(&saved_templates)
         .unwrap_or_else(|_| "[]".into())
         .replace('<', "\\u003c");
+    let mut post_types = vec![
+        serde_json::json!({ "slug": "post", "label": "Posts" }),
+        serde_json::json!({ "slug": "page", "label": "Pages" }),
+    ];
+    for pt in crate::types::list_types(&state.pool).await? {
+        if pt.public {
+            post_types.push(serde_json::json!({ "slug": pt.slug, "label": pt.label }));
+        }
+    }
+    post_types.push(serde_json::json!({ "slug": "all", "label": "All Published Content" }));
+    let post_types_json = serde_json::to_string(&post_types)
+        .unwrap_or_else(|_| "[]".into())
+        .replace('<', "\\u003c");
     let html = EditorTemplate {
         title: post.title,
         post_id: post.id,
@@ -132,6 +146,7 @@ pub async fn editor(
         preview_href: format!("/admin/visual/{}/preview", post.id),
         widgets: rustpress_visual_editor::catalog_json(),
         icons_json: rustpress_visual_editor::icon_catalog_json().replace('<', "\\u003c"),
+        post_types_json,
         starters_json,
         saved_templates_json,
     }

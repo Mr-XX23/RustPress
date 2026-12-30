@@ -475,5 +475,134 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert!(mob_rn_code.contains("<ScrollView horizontal showsHorizontalScrollIndicator={false}"));
     assert!(mob_rn_code.contains("home"));
 
+    // Pro Interactivity & Data Binding: live search, native <dialog> modal/drawer, responsive sidebar, CMS CPT repeating loop
+    rustpress::types::register_type(&pool, "book", "Books", true)
+        .await
+        .unwrap();
+    rustpress::types::add_field(&pool, "book", "writer", "Writer")
+        .await
+        .unwrap();
+    let book_create = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/types/book")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&title=Dune&slug=dune&body_markdown=Spice+world&status=published&field_writer=Frank+Herbert"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(book_create.status(), StatusCode::SEE_OTHER);
+
+    let pro_doc = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            {
+                "id": "sb1",
+                "name": "App Sidebar",
+                "kind": "container",
+                "settings": { "role": "sidebar" },
+                "children": [
+                    { "id": "sbt1", "kind": "widget", "widget": "text", "settings": { "text": "Navigation" } }
+                ]
+            },
+            {
+                "id": "srch1",
+                "kind": "widget",
+                "widget": "input",
+                "settings": { "text": "", "body": "Search books...", "icon": "search", "kbd": "Ctrl K", "filter_target": "loop1" }
+            },
+            {
+                "id": "openm1",
+                "kind": "widget",
+                "widget": "button",
+                "settings": { "text": "Quick Add", "action": "open-dialog", "target": "dlg1" }
+            },
+            {
+                "id": "dlg1",
+                "name": "Create Entry",
+                "kind": "container",
+                "settings": { "role": "modal" },
+                "children": [
+                    { "id": "dlgt1", "kind": "widget", "widget": "text", "settings": { "text": "Modal body text" } },
+                    { "id": "dlgc1", "kind": "widget", "widget": "button", "settings": { "text": "Done", "action": "close-dialog" } }
+                ]
+            },
+            {
+                "id": "loop1",
+                "name": "Books Loop",
+                "kind": "container",
+                "settings": { "collection": "book", "limit": "10" },
+                "children": [
+                    {
+                        "id": "bcard",
+                        "kind": "widget",
+                        "widget": "card",
+                        "settings": {
+                            "text": "{{title}}",
+                            "body": "By {{field.writer}} — {{excerpt}}",
+                            "label": "Read",
+                            "href": "{{href}}"
+                        }
+                    }
+                ]
+            }
+        ]
+    });
+    let save_pro = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": pro_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_pro.status(), StatusCode::NO_CONTENT);
+
+    let pro_page = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wallet-app")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pro_page.status(), StatusCode::OK);
+    let pro_html = body_string(pro_page).await;
+    assert!(pro_html.contains("data-sidebar-drawer"));
+    assert!(pro_html.contains("data-sidebar-toggle=\"ve-sb-sb1\""));
+    assert!(pro_html.contains("type=\"search\""));
+    assert!(pro_html.contains("data-live-search=\"loop1\""));
+    assert!(pro_html.contains("command=\"show-modal\" commandfor=\"ve-dlg-dlg1\""));
+    assert!(pro_html.contains("<dialog class=\"ve-dialog ve-dialog-modal\" id=\"ve-dlg-dlg1\""));
+    assert!(
+        !pro_html.contains("role=\"dialog\""),
+        "native <dialog> must not have redundant role=dialog"
+    );
+    assert!(pro_html.contains("data-collection=\"book\""));
+    assert!(pro_html.contains("Dune"));
+    assert!(pro_html.contains("By Frank Herbert"));
+    assert!(pro_html.contains("href=\"/book/dune\""));
+    assert!(
+        !pro_html.contains("style=\""),
+        "strict CSP forbids inline style attributes"
+    );
+
     let _ = std::fs::remove_dir_all(dir);
 }

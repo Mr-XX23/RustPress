@@ -556,6 +556,8 @@ function CanvasNode({
   }
 
   if (node.kind === "container" || node.kind === "column") {
+    const role = node.settings?.role || "";
+    const collection = node.settings?.collection || "";
     return (
       <div
         ref={nodeRef}
@@ -572,6 +574,12 @@ function CanvasNode({
         }}
       >
         {toolbar}
+        {role || collection ? (
+          <div className="rusto-global-pill">
+            {role ? <span className="rusto-widget-chip">{role} · #{node.id}</span> : null}
+            {collection ? <span className="rusto-widget-chip">CMS Loop: {collection}</span> : null}
+          </div>
+        ) : null}
         {renderChildren()}
       </div>
     );

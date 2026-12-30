@@ -8,10 +8,12 @@ if (rootEl) {
   const startersEl = document.getElementById("rusto-starters");
   const savedEl = document.getElementById("rusto-saved-templates");
   const iconsEl = document.getElementById("rusto-icons");
+  const postTypesEl = document.getElementById("rusto-post-types");
   let widgets = [];
   let starters = [];
   let savedTemplates = [];
   let icons = [];
+  let postTypes = [];
   try {
     widgets = JSON.parse(rootEl.dataset.widgets || "[]");
   } catch {
@@ -32,6 +34,11 @@ if (rootEl) {
   } catch {
     icons = [];
   }
+  try {
+    postTypes = JSON.parse(postTypesEl?.textContent || "[]");
+  } catch {
+    postTypes = [];
+  }
   createRoot(rootEl).render(
     <Studio
       config={{
@@ -42,6 +49,7 @@ if (rootEl) {
         previewHref: rootEl.dataset.previewHref || "/",
         widgets,
         icons,
+        postTypes,
         starters,
         savedTemplates,
       }}
