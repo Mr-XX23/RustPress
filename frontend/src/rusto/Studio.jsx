@@ -142,7 +142,10 @@ export function Studio({ config }) {
     setDirty(true);
   }, []);
 
+  const savingRef = React.useRef(false);
   const handleSave = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setStatus("Saving…");
     try {
       const resp = await fetch(`/admin/visual/${config.postId}/document`, {
@@ -158,6 +161,8 @@ export function Studio({ config }) {
       }
     } catch {
       setStatus("Save failed");
+    } finally {
+      savingRef.current = false;
     }
   }, [config.postId, config.csrf, doc]);
 
@@ -614,16 +619,27 @@ export function Studio({ config }) {
             className="rusto-zoom"
             aria-label="Page layout mode"
             title="Page layout mode"
-            value={doc.layout || "theme"}
+            value={
+              doc.layout === "canvas" && doc.settings?.global_chrome === "yes"
+                ? "canvas-chrome"
+                : doc.layout || "theme"
+            }
             onChange={(e) =>
               mutateDoc((d) => {
-                d.layout = e.target.value;
+                if (e.target.value === "canvas-chrome") {
+                  d.layout = "canvas";
+                  d.settings = { ...(d.settings || {}), global_chrome: "yes" };
+                } else {
+                  d.layout = e.target.value;
+                  if (d.settings?.global_chrome) delete d.settings.global_chrome;
+                }
               })
             }
           >
             <option value="theme">Theme</option>
             <option value="full-width">Full Width</option>
             <option value="canvas">Blank Canvas</option>
+            <option value="canvas-chrome">Canvas + Global Header/Footer</option>
           </select>
           <select
             className="rusto-zoom"

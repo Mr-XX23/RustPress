@@ -631,5 +631,183 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert!(pro_rn_code.contains("{item.title}"));
     assert!(pro_rn_code.contains("{item.fields?.['writer'] ?? ''}"));
 
+    // v2.4.2 Agency Gaps: input width on outer wrapper, filter-chips explicit target, align_items=start, global_chrome on canvas
+    let hdr_tpl = serde_json::json!({
+        "csrf_token": csrf,
+        "name": "Global Agency Header",
+        "kind": "header",
+        "document": {
+            "version": 1,
+            "elements": [{ "id": "gh1", "kind": "widget", "widget": "heading", "settings": { "text": "Agency Nav Header", "tag": "h2" } }]
+        }
+    });
+    let save_hdr = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/templates")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(hdr_tpl.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_hdr.status(), StatusCode::NO_CONTENT);
+    let hdr_id: i64 =
+        sqlx::query_scalar("SELECT id FROM visual_templates WHERE name = 'Global Agency Header'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let assign_hdr = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/assign")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&location=header&template_id={hdr_id}"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(assign_hdr.status(), StatusCode::SEE_OTHER);
+
+    let gap_doc = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "settings": { "global_chrome": "yes" },
+        "elements": [
+            {
+                "id": "gwrap",
+                "kind": "container",
+                "style": { "desktop": { "display": "grid", "align_items": "start" } },
+                "children": [
+                    { "id": "gsrch", "kind": "widget", "widget": "input", "settings": { "text": "", "body": "Search", "icon": "search" }, "style": { "desktop": { "width": "100%", "max_width": "620px" } } },
+                    { "id": "gchip", "kind": "widget", "widget": "filter-chips", "settings": { "items": "All, Tech", "filter_target": "gwrap" } }
+                ]
+            }
+        ]
+    });
+    let save_gap = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": gap_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_gap.status(), StatusCode::NO_CONTENT);
+
+    let gap_html = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/wallet-app")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(gap_html.contains("Agency Nav Header"));
+    assert!(gap_html.contains("/visual/theme.css"));
+    assert!(gap_html.contains("data-filter-target=\"gwrap\""));
+
+    let gap_css = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/visual/posts/{post_id}/css"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(gap_css.contains("align-items:start;"));
+    assert!(gap_css.contains(".ve-gsrch{max-width:620px;width:100%;}"));
+
+    // Pro Carousel Container (snap + marquee)
+    let car_doc = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            {
+                "id": "pcar",
+                "name": "Partners",
+                "kind": "container",
+                "settings": { "role": "carousel", "carousel_mode": "marquee", "carousel_align": "center", "show_arrows": "no", "show_dots": "no" },
+                "children": [
+                    { "id": "p1", "kind": "widget", "widget": "text", "settings": { "text": "Highlow" } },
+                    { "id": "p2", "kind": "widget", "widget": "text", "settings": { "text": "GlowUP" } }
+                ]
+            },
+            {
+                "id": "tcar",
+                "name": "Testimonials",
+                "kind": "container",
+                "settings": { "role": "carousel", "carousel_mode": "center", "slides_per_view": "1", "show_arrows": "yes", "show_dots": "yes", "autoplay_ms": "4500" },
+                "children": [
+                    { "id": "t1", "kind": "widget", "widget": "text", "settings": { "text": "Quote 1" } },
+                    { "id": "t2", "kind": "widget", "widget": "text", "settings": { "text": "Quote 2" } }
+                ]
+            }
+        ]
+    });
+    let save_car = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": car_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_car.status(), StatusCode::NO_CONTENT);
+    let car_html = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/wallet-app")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(car_html.contains("ve-carousel-marquee"));
+    assert!(car_html.contains("ve-marquee-track"));
+    assert!(car_html.contains("ve-carousel-center"));
+    assert!(car_html.contains("aria-roledescription=\"carousel\""));
+    assert!(car_html.contains("data-autoplay=\"4500\""));
+    assert!(car_html.contains("ve-carousel-dots"));
+    assert!(
+        !car_html.contains("style=\""),
+        "strict CSP forbids inline style attributes"
+    );
+
     let _ = std::fs::remove_dir_all(dir);
 }

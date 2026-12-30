@@ -123,7 +123,9 @@ pub fn allowed_value(key: &str, value: &str) -> bool {
         "flex_direction" => matches!(value, "row" | "row-reverse" | "column" | "column-reverse"),
         "justify_content" => matches!(
             value,
-            "flex-start"
+            "start"
+                | "end"
+                | "flex-start"
                 | "center"
                 | "flex-end"
                 | "space-between"
@@ -132,7 +134,7 @@ pub fn allowed_value(key: &str, value: &str) -> bool {
         ),
         "align_items" | "align_self" => matches!(
             value,
-            "stretch" | "flex-start" | "center" | "flex-end" | "baseline" | "auto"
+            "stretch" | "start" | "end" | "flex-start" | "center" | "flex-end" | "baseline" | "auto"
         ),
         "flex_wrap" => matches!(value, "nowrap" | "wrap" | "wrap-reverse"),
         "flex_grow" | "flex_shrink" => value.parse::<f32>().is_ok_and(|n| (0.0..=12.0).contains(&n)),
@@ -473,7 +475,9 @@ pub fn split_widget_style(
     let mut inner = BTreeMap::new();
     let targets_inner = matches!(widget, "button" | "badge" | "icon" | "bottom-nav" | "input");
     for (k, v) in map {
+        let is_outer_for_input = widget == "input" && matches!(k.as_str(), "width" | "max_width");
         if targets_inner
+            && !is_outer_for_input
             && matches!(
                 k.as_str(),
                 "background"

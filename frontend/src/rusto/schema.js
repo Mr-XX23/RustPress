@@ -374,7 +374,8 @@ export function splitWidgetStyle(widget, map) {
     widget === "bottom-nav" ||
     widget === "input";
   for (const [k, v] of Object.entries(map || {})) {
-    if (targetsInner && INNER_STYLE_KEYS.has(k)) inner[k] = v;
+    const outerForInput = widget === "input" && (k === "width" || k === "max_width");
+    if (targetsInner && !outerForInput && INNER_STYLE_KEYS.has(k)) inner[k] = v;
     else outer[k] = v;
   }
   return { outer, inner };

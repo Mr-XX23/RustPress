@@ -111,14 +111,30 @@ const syncCardVisibility = (container) => {
   }
 };
 
+const resolveChipTarget = (group) => {
+  const explicit = (group.getAttribute("data-filter-target") || "").trim();
+  if (explicit) {
+    return (
+      document.querySelector(`[data-ve="${CSS.escape(explicit)}"]`) ||
+      document.getElementById(explicit)
+    );
+  }
+  const widget = group.closest(".ve-widget");
+  if (widget?.nextElementSibling?.classList.contains("ve-container")) {
+    return widget.nextElementSibling;
+  }
+  const parentBox = widget?.closest(".ve-container");
+  if (parentBox?.nextElementSibling?.classList.contains("ve-container")) {
+    return parentBox.nextElementSibling;
+  }
+  return null;
+};
+
 document.querySelectorAll("[data-filter-chips]").forEach((group) => {
   const buttons = [...group.querySelectorAll(".ve-filter-chip")];
-  const widget = group.closest(".ve-widget");
-  const targetList = widget?.nextElementSibling?.classList.contains("ve-container")
-    ? widget.nextElementSibling
-    : null;
   buttons.forEach((btn) => {
     btn.addEventListener("click", () => {
+      const targetList = resolveChipTarget(group);
       const wanted = (btn.textContent || "").trim().toLowerCase();
       buttons.forEach((other) => {
         const active = other === btn;
@@ -267,6 +283,125 @@ document.querySelectorAll("aside[data-sidebar-drawer]").forEach((aside) => {
       setOpen(false);
     }
   });
+});
+
+// Rusto Pro Carousel Runtime (Snap + Center Showcase + Autoplay)
+const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.querySelectorAll("[data-carousel]").forEach((carousel) => {
+  const mode = carousel.getAttribute("data-carousel") || "snap";
+  if (mode === "marquee") return;
+  const track = carousel.querySelector(":scope > .ve-carousel-track");
+  if (!track) return;
+  const slides = [...track.querySelectorAll(":scope > .ve-carousel-slide")];
+  if (!slides.length) return;
+  const dotsWrap = carousel.querySelector(":scope > .ve-carousel-dots");
+  const statusEl = carousel.querySelector(':scope > [role="status"]');
+  const prevBtn = carousel.querySelector(':scope > .ve-carousel-controls [data-direction="previous"]');
+  const nextBtn = carousel.querySelector(':scope > .ve-carousel-controls [data-direction="next"]');
+
+  const dots = [];
+  if (dotsWrap) {
+    dotsWrap.innerHTML = "";
+    slides.forEach((slide, idx) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "ve-carousel-dot";
+      dot.setAttribute("aria-label", slide.getAttribute("data-marker-name") || `Go to slide ${idx + 1}`);
+      if (idx === 0) dot.setAttribute("aria-current", "true");
+      dot.addEventListener("click", () => goTo(idx, true));
+      dotsWrap.appendChild(dot);
+      dots.push(dot);
+    });
+  }
+
+  let current = 0;
+  let lastAnnounced = 0;
+
+  const nearestIndex = () => {
+    const trackRect = track.getBoundingClientRect();
+    const targetX = mode === "center" ? trackRect.left + trackRect.width / 2 : trackRect.left + 8;
+    let best = 0;
+    let bestDist = Infinity;
+    slides.forEach((slide, idx) => {
+      const r = slide.getBoundingClientRect();
+      const x = mode === "center" ? r.left + r.width / 2 : r.left;
+      const d = Math.abs(x - targetX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = idx;
+      }
+    });
+    return best;
+  };
+
+  const syncDots = (idx) => {
+    current = idx;
+    dots.forEach((d, i) => {
+      if (i === idx) d.setAttribute("aria-current", "true");
+      else d.removeAttribute("aria-current");
+    });
+  };
+
+  const goTo = (idx, announce = false) => {
+    const next = ((idx % slides.length) + slides.length) % slides.length;
+    const slide = slides[next];
+    if (!slide) return;
+    syncDots(next);
+    const left =
+      mode === "center"
+        ? slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2
+        : slide.offsetLeft - 4;
+    track.scrollTo({ left: Math.max(0, left), behavior: prefersReduced ? "instant" : "smooth" });
+    if (announce && statusEl && next !== lastAnnounced) {
+      lastAnnounced = next;
+      statusEl.textContent = `Slide ${next + 1} of ${slides.length}`;
+    }
+  };
+
+  prevBtn?.addEventListener("click", () => goTo(current - 1, true));
+  nextBtn?.addEventListener("click", () => goTo(current + 1, true));
+
+  let raf = 0;
+  let settleTimer = 0;
+  const onSettled = () => {
+    const idx = nearestIndex();
+    syncDots(idx);
+    if (statusEl && idx !== lastAnnounced) {
+      lastAnnounced = idx;
+      statusEl.textContent = `Slide ${idx + 1} of ${slides.length}`;
+    }
+  };
+  track.addEventListener(
+    "scroll",
+    () => {
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          syncDots(nearestIndex());
+        });
+      }
+      if (!("onscrollend" in window)) {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(onSettled, 140);
+      }
+    },
+    { passive: true },
+  );
+  if ("onscrollend" in window) {
+    track.addEventListener("scrollend", onSettled, { passive: true });
+  }
+
+  const autoplayMs = Number(carousel.getAttribute("data-autoplay") || "0");
+  if (autoplayMs >= 1500 && !prefersReduced && slides.length > 1) {
+    let paused = false;
+    carousel.addEventListener("mouseenter", () => { paused = true; });
+    carousel.addEventListener("mouseleave", () => { paused = false; });
+    carousel.addEventListener("focusin", () => { paused = true; });
+    carousel.addEventListener("focusout", () => { paused = false; });
+    setInterval(() => {
+      if (!paused && !document.hidden) goTo(current + 1, false);
+    }, autoplayMs);
+  }
 });
 
 // Rusto Scroll-Reveal & Parallax Runtime

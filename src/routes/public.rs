@@ -783,8 +783,14 @@ async fn render_single(
         } else {
             format!("/visual/posts/{}/css", post.id)
         };
+        let (global_head, global_foot, theme_link) = if rendered.global_chrome {
+            let (h, f) = crate::visual::canvas_chrome(&state.pool, &post).await?;
+            (h, f, "<link rel=\"stylesheet\" href=\"/visual/theme.css\">")
+        } else {
+            (String::new(), String::new(), "")
+        };
         let mut html = format!(
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} · {}</title><link rel=\"preload\" href=\"/static/fonts/plus-jakarta.ttf\" as=\"font\" type=\"font/ttf\" crossorigin><link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"{css_href}\"></head><body class=\"ve-canvas-page\">{}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} · {}</title><link rel=\"preload\" href=\"/static/fonts/plus-jakarta.ttf\" as=\"font\" type=\"font/ttf\" crossorigin><link rel=\"stylesheet\" href=\"/static/visual-editor.css\">{theme_link}<link rel=\"stylesheet\" href=\"{css_href}\"></head><body class=\"ve-canvas-page\">{global_head}{}{global_foot}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
             rustpress_visual_editor::escape(&filtered_title),
             rustpress_visual_editor::escape(&site_title),
             rendered.html

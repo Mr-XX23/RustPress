@@ -321,6 +321,19 @@ async fn assigned_document(pool: &Pool, location: &str) -> Result<Option<Documen
     }
 }
 
+pub async fn canvas_chrome(pool: &Pool, post: &Post) -> Result<(String, String), AppError> {
+    if !enabled(pool).await? {
+        return Ok((String::new(), String::new()));
+    }
+    let header = assigned_html(pool, "header", Some(post))
+        .await?
+        .unwrap_or_default();
+    let footer = assigned_html(pool, "footer", Some(post))
+        .await?
+        .unwrap_or_default();
+    Ok((header, footer))
+}
+
 async fn assigned_html(
     pool: &Pool,
     location: &str,

@@ -61,6 +61,7 @@ pub struct Rendered {
     pub html: String,
     pub css: String,
     pub layout: String,
+    pub global_chrome: bool,
 }
 
 pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
@@ -71,6 +72,11 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     } else {
         document.layout.clone()
     };
+    let global_chrome = document
+        .settings
+        .get("global_chrome")
+        .map(String::as_str)
+        == Some("yes");
     let mut html = format!(
         "<div class=\"ve-doc ve-mode-{} ve-layout-{layout}\">",
         if document.mode == "mobile" { "mobile" } else { "web" }
@@ -85,7 +91,12 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     {
         css.push_str(&format!(".ve-doc{{background:{bg}}}"));
     }
-    Rendered { html, css, layout }
+    Rendered {
+        html,
+        css,
+        layout,
+        global_chrome,
+    }
 }
 
 fn render_node(
@@ -143,6 +154,81 @@ fn render_node(
                 ));
                 render_container_children(node, ctx, collection, html, css, emit_css);
                 html.push_str("</div></div></dialog>");
+                return;
+            }
+            if role == "carousel" {
+                let mode = match document::setting(node, "carousel_mode") {
+                    "marquee" | "center" => document::setting(node, "carousel_mode"),
+                    _ => "snap",
+                };
+                let spv = match document::setting(node, "slides_per_view") {
+                    "1" | "2" | "3" | "4" | "5" | "6" | "auto" => {
+                        document::setting(node, "slides_per_view")
+                    }
+                    _ if mode == "center" => "1",
+                    _ if mode == "marquee" => "auto",
+                    _ => "3",
+                };
+                let align = if document::setting(node, "carousel_align") == "center" {
+                    "center"
+                } else {
+                    "start"
+                };
+                let show_arrows = match document::setting(node, "show_arrows") {
+                    "yes" => true,
+                    "no" => false,
+                    _ => mode != "marquee",
+                };
+                let show_dots = match document::setting(node, "show_dots") {
+                    "yes" => true,
+                    "no" => false,
+                    _ => mode != "marquee",
+                };
+                let autoplay_ms = document::setting(node, "autoplay_ms")
+                    .parse::<u32>()
+                    .unwrap_or(0)
+                    .min(20000);
+                let label = if node.name.trim().is_empty() {
+                    "Carousel"
+                } else {
+                    node.name.trim()
+                };
+                let coll_attr = if collection.is_empty() {
+                    String::new()
+                } else {
+                    format!(" data-collection=\"{}\"", escape(collection))
+                };
+                html.push_str(&format!(
+                    "<section class=\"ve-carousel ve-carousel-{mode} ve-car-cols-{spv} ve-car-align-{align} ve-{}{hide}{motion_classes}\" data-ve=\"{}\" data-carousel=\"{mode}\" data-autoplay=\"{autoplay_ms}\"{coll_attr} aria-roledescription=\"carousel\" aria-label=\"{}\"{motion_attrs}>",
+                    node.id,
+                    node.id,
+                    escape(label)
+                ));
+                if show_arrows && mode != "marquee" {
+                    html.push_str(&format!(
+                        "<div class=\"ve-carousel-controls\"><button type=\"button\" class=\"ve-carousel-btn ve-carousel-prev\" data-direction=\"previous\" aria-label=\"Previous slide\">{}</button><button type=\"button\" class=\"ve-carousel-btn ve-carousel-next\" data-direction=\"next\" aria-label=\"Next slide\">{}</button></div>",
+                        crate::icons::svg("chevron-left", 18),
+                        crate::icons::svg("chevron-right", 18)
+                    ));
+                }
+                if mode == "marquee" {
+                    let mut track_items = String::new();
+                    render_container_children(node, ctx, collection, &mut track_items, css, emit_css);
+                    html.push_str("<div class=\"ve-marquee-viewport\"><div class=\"ve-marquee-track\"><div class=\"ve-marquee-group\">");
+                    html.push_str(&track_items);
+                    html.push_str("</div><div class=\"ve-marquee-group\" aria-hidden=\"true\">");
+                    html.push_str(&track_items);
+                    html.push_str("</div></div></div>");
+                } else {
+                    html.push_str("<div class=\"ve-carousel-track\" tabindex=\"0\" role=\"group\" aria-label=\"Slides\">");
+                    render_carousel_slides(node, ctx, collection, html, css, emit_css);
+                    html.push_str("</div>");
+                    html.push_str("<p class=\"ve-sr-only\" role=\"status\" aria-live=\"polite\"></p>");
+                    if show_dots {
+                        html.push_str("<nav class=\"ve-carousel-dots\" aria-label=\"Choose a slide\"></nav>");
+                    }
+                }
+                html.push_str("</section>");
                 return;
             }
             if role == "sidebar" {
@@ -236,6 +322,55 @@ fn render_container_children(
         for child in &node.children {
             render_node(child, &loop_ctx, html, css, child_css);
         }
+    }
+}
+
+fn render_carousel_slides(
+    node: &Node,
+    ctx: &RenderContext,
+    collection: &str,
+    html: &mut String,
+    css: &mut String,
+    emit_css: bool,
+) {
+    if collection.is_empty() {
+        let total = node.children.len();
+        for (idx, child) in node.children.iter().enumerate() {
+            let pos = idx + 1;
+            html.push_str(&format!(
+                "<div class=\"ve-carousel-slide\" role=\"group\" aria-roledescription=\"slide\" aria-label=\"{pos} of {total}\" data-marker-name=\"Go to slide {pos}\">"
+            ));
+            render_node(child, ctx, html, css, emit_css);
+            html.push_str("</div>");
+        }
+        return;
+    }
+    let limit = document::setting(node, "limit")
+        .parse::<usize>()
+        .unwrap_or(12)
+        .clamp(1, 50);
+    let items: &[CollectionItem] = ctx
+        .collections
+        .get(collection)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let total = items.len().min(limit);
+    if total == 0 {
+        html.push_str("<p class=\"ve-empty-collection\">No published items yet.</p>");
+        return;
+    }
+    for (idx, item) in items.iter().take(limit).enumerate() {
+        let pos = idx + 1;
+        let mut loop_ctx = ctx.clone();
+        loop_ctx.active_item = Some(item.clone());
+        let child_css = emit_css && idx == 0;
+        html.push_str(&format!(
+            "<div class=\"ve-carousel-slide\" role=\"group\" aria-roledescription=\"slide\" aria-label=\"{pos} of {total}\" data-marker-name=\"Go to slide {pos}\">"
+        ));
+        for child in &node.children {
+            render_node(child, &loop_ctx, html, css, child_css);
+        }
+        html.push_str("</div>");
     }
 }
 
@@ -440,8 +575,14 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             } else {
                 ""
             };
+            let filter_target = safe_id(document::setting(node, "filter_target"));
+            let target_attr = if filter_target.is_empty() {
+                String::new()
+            } else {
+                format!(" data-filter-target=\"{}\"", escape(&filter_target))
+            };
             let mut out = format!(
-                "<div class=\"ve-filter-chips\" data-filter-chips{variant} role=\"tablist\">"
+                "<div class=\"ve-filter-chips\" data-filter-chips{variant}{target_attr} role=\"tablist\">"
             );
             for (idx, item) in items.into_iter().enumerate() {
                 out.push_str(&format!(

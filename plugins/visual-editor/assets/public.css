@@ -714,6 +714,197 @@ dialog.ve-dialog[open] {
   grid-column: 1 / -1;
 }
 
+/* Rusto Pro Carousel Container (Snap, Center Showcase, Continuous Marquee) */
+.ve-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ve-carousel {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ve-carousel-track {
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: manipulation;
+  padding: 8px 4px 12px;
+}
+.ve-carousel-track::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ve-carousel-track { scroll-behavior: smooth; }
+}
+.ve-carousel-slide {
+  flex: 0 0 calc((100% - 40px) / 3);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.ve-car-cols-1 .ve-carousel-slide { flex: 0 0 100%; }
+.ve-car-cols-2 .ve-carousel-slide { flex: 0 0 calc((100% - 20px) / 2); }
+.ve-car-cols-3 .ve-carousel-slide { flex: 0 0 calc((100% - 40px) / 3); }
+.ve-car-cols-4 .ve-carousel-slide { flex: 0 0 calc((100% - 60px) / 4); }
+.ve-car-cols-5 .ve-carousel-slide { flex: 0 0 calc((100% - 80px) / 5); }
+.ve-car-cols-6 .ve-carousel-slide { flex: 0 0 calc((100% - 100px) / 6); }
+.ve-car-cols-auto .ve-carousel-slide { flex: 0 0 auto; }
+
+.ve-carousel-center .ve-carousel-track {
+  padding-inline: clamp(12px, 12%, 140px);
+  gap: 24px;
+}
+.ve-carousel-center .ve-carousel-slide {
+  flex: 0 0 min(720px, 100%);
+  scroll-snap-align: center;
+}
+
+@media (max-width: 1024px) {
+  .ve-car-cols-4 .ve-carousel-slide,
+  .ve-car-cols-5 .ve-carousel-slide,
+  .ve-car-cols-6 .ve-carousel-slide {
+    flex: 0 0 calc((100% - 40px) / 3);
+  }
+  .ve-car-cols-3 .ve-carousel-slide {
+    flex: 0 0 calc((100% - 20px) / 2);
+  }
+}
+@media (max-width: 680px) {
+  .ve-car-cols-2 .ve-carousel-slide,
+  .ve-car-cols-3 .ve-carousel-slide,
+  .ve-car-cols-4 .ve-carousel-slide {
+    flex: 0 0 86%;
+  }
+  .ve-car-cols-5 .ve-carousel-slide,
+  .ve-car-cols-6 .ve-carousel-slide {
+    flex: 0 0 calc((100% - 20px) / 2);
+  }
+  .ve-carousel-center .ve-carousel-track { padding-inline: 8px; }
+}
+
+.ve-carousel-controls {
+  position: absolute;
+  inset-inline: -16px;
+  top: calc(50% - 22px);
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 6;
+}
+@media (max-width: 1240px) {
+  .ve-carousel-controls { inset-inline: 6px; }
+}
+.ve-carousel-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  color: var(--rusto-ink, #1e2430);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+.ve-carousel-btn:hover {
+  background: var(--rusto-primary, #1b8271);
+  color: #ffffff;
+  border-color: var(--rusto-primary, #1b8271);
+}
+.ve-carousel-btn:focus-visible {
+  outline: 2px solid var(--rusto-primary, #1b8271);
+  outline-offset: 2px;
+}
+
+.ve-carousel-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.ve-carousel-dot {
+  width: 24px;
+  height: 24px;
+  padding: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ve-carousel-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+.ve-carousel-dot[aria-current="true"]::before {
+  width: 20px;
+  background: var(--rusto-primary, #1b8271);
+}
+.ve-carousel-dot:focus-visible {
+  outline: 2px solid var(--rusto-primary, #1b8271);
+  outline-offset: 1px;
+}
+
+/* Continuous Logo Marquee (Zero Arrows, Centered, Pauses on Hover) */
+.ve-marquee-viewport {
+  width: 100%;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.ve-car-align-center .ve-marquee-viewport {
+  margin-inline: auto;
+}
+.ve-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 44px;
+  align-items: center;
+  padding: 8px 0;
+}
+.ve-marquee-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 44px;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ve-marquee-track {
+    animation: ve-marquee-scroll 24s linear infinite;
+  }
+  .ve-carousel-marquee:hover .ve-marquee-track,
+  .ve-carousel-marquee:focus-within .ve-marquee-track {
+    animation-play-state: paused;
+  }
+}
+@keyframes ve-marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 22px)); }
+}
+
 /* Rusto Motion & Animation Presets */
 @media (prefers-reduced-motion: no-preference) {
   .ru-scroll-reveal { opacity: 0; animation-play-state: paused !important; }

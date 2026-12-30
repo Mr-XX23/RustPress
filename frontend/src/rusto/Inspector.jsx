@@ -170,6 +170,7 @@ export function Inspector({
                       onChange={(e) => setSetting("role", e.target.value)}
                     >
                       <option value="">Normal Container</option>
+                      <option value="carousel">Carousel / Marquee</option>
                       <option value="modal">Modal Dialog</option>
                       <option value="drawer">Slide-Over Drawer</option>
                       <option value="sidebar">Responsive Mobile Sidebar</option>
@@ -191,6 +192,73 @@ export function Inspector({
                     </Row>
                   )}
                 </div>
+                {node.settings.role === "carousel" ? (
+                  <div className="rusto-grid-2">
+                    <Row label="Carousel style">
+                      <select
+                        value={node.settings.carousel_mode || "snap"}
+                        onChange={(e) => setSetting("carousel_mode", e.target.value)}
+                      >
+                        <option value="snap">Card Carousel</option>
+                        <option value="center">Centered Showcase</option>
+                        <option value="marquee">Logo Marquee (Auto)</option>
+                      </select>
+                    </Row>
+                    <Row label="Slides per view">
+                      <select
+                        value={node.settings.slides_per_view || "3"}
+                        onChange={(e) => setSetting("slides_per_view", e.target.value)}
+                      >
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="auto">Auto</option>
+                      </select>
+                    </Row>
+                    <Row label="Arrows">
+                      <select
+                        value={node.settings.show_arrows || (node.settings.carousel_mode === "marquee" ? "no" : "yes")}
+                        onChange={(e) => setSetting("show_arrows", e.target.value)}
+                      >
+                        <option value="yes">Show</option>
+                        <option value="no">Hide</option>
+                      </select>
+                    </Row>
+                    <Row label="Dots">
+                      <select
+                        value={node.settings.show_dots || (node.settings.carousel_mode === "marquee" ? "no" : "yes")}
+                        onChange={(e) => setSetting("show_dots", e.target.value)}
+                      >
+                        <option value="yes">Show</option>
+                        <option value="no">Hide</option>
+                      </select>
+                    </Row>
+                    <Row label="Autoplay (ms)">
+                      <select
+                        value={node.settings.autoplay_ms || "0"}
+                        onChange={(e) => setSetting("autoplay_ms", e.target.value)}
+                      >
+                        <option value="0">Off</option>
+                        <option value="2500">2.5s</option>
+                        <option value="3500">3.5s</option>
+                        <option value="4500">4.5s</option>
+                        <option value="6000">6s</option>
+                      </select>
+                    </Row>
+                    <Row label="Alignment">
+                      <select
+                        value={node.settings.carousel_align || "start"}
+                        onChange={(e) => setSetting("carousel_align", e.target.value)}
+                      >
+                        <option value="start">Start</option>
+                        <option value="center">Center</option>
+                      </select>
+                    </Row>
+                  </div>
+                ) : null}
                 <div className="rusto-grid-2">
                   <Row label="CMS Collection Loop">
                     <select
@@ -546,15 +614,24 @@ export function Inspector({
                 ) : null}
 
                 {node.widget === "filter-chips" ? (
-                  <Row label="Chip style">
-                    <select
-                      value={node.settings.variant || "segmented"}
-                      onChange={(e) => setSetting("variant", e.target.value)}
-                    >
-                      <option value="segmented">Segmented Bar</option>
-                      <option value="pills">Pills (Horizontal Swipe)</option>
-                    </select>
-                  </Row>
+                  <div className="rusto-grid-2">
+                    <Row label="Chip style">
+                      <select
+                        value={node.settings.variant || "segmented"}
+                        onChange={(e) => setSetting("variant", e.target.value)}
+                      >
+                        <option value="segmented">Segmented Bar</option>
+                        <option value="pills">Pills (Horizontal Swipe)</option>
+                      </select>
+                    </Row>
+                    <Row label="Filter target ID">
+                      <input
+                        value={node.settings.filter_target || ""}
+                        placeholder="auto or container ID"
+                        onChange={(e) => setSetting("filter_target", e.target.value)}
+                      />
+                    </Row>
+                  </div>
                 ) : null}
 
                 {["tabs", "accordion", "toggle", "icon-list", "gallery", "slides", "form", "price-list", "social", "bottom-nav", "timeline", "filter-chips"].includes(
