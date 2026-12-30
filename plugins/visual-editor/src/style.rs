@@ -134,10 +134,19 @@ pub fn allowed_value(key: &str, value: &str) -> bool {
         ),
         "align_items" | "align_self" => matches!(
             value,
-            "stretch" | "start" | "end" | "flex-start" | "center" | "flex-end" | "baseline" | "auto"
+            "stretch"
+                | "start"
+                | "end"
+                | "flex-start"
+                | "center"
+                | "flex-end"
+                | "baseline"
+                | "auto"
         ),
         "flex_wrap" => matches!(value, "nowrap" | "wrap" | "wrap-reverse"),
-        "flex_grow" | "flex_shrink" => value.parse::<f32>().is_ok_and(|n| (0.0..=12.0).contains(&n)),
+        "flex_grow" | "flex_shrink" => value
+            .parse::<f32>()
+            .is_ok_and(|n| (0.0..=12.0).contains(&n)),
         "grid_template_columns" => safe_grid_template(value),
         "grid_column" => safe_grid_span(value),
         "overflow" | "overflow_x" | "overflow_y" => {
@@ -158,14 +167,24 @@ pub fn allowed_value(key: &str, value: &str) -> bool {
         "opacity" => value.parse::<f32>().is_ok_and(|n| (0.0..=1.0).contains(&n)),
         "border_style" => matches!(value, "none" | "solid" | "dashed" | "dotted"),
         "box_shadow" | "text_shadow" => safe_shadow(value),
-        "position" => matches!(value, "static" | "relative" | "absolute" | "sticky" | "fixed"),
-        "z_index" => value.parse::<i32>().is_ok_and(|n| (-10..=9999).contains(&n)),
+        "position" => matches!(
+            value,
+            "static" | "relative" | "absolute" | "sticky" | "fixed"
+        ),
+        "z_index" => value
+            .parse::<i32>()
+            .is_ok_and(|n| (-10..=9999).contains(&n)),
         "transform_scale" => value.parse::<f32>().is_ok_and(|n| (0.1..=4.0).contains(&n)),
-        "transform_rotate" => value.parse::<f32>().is_ok_and(|n| (-360.0..=360.0).contains(&n)),
-        "filter_blur" | "backdrop_blur" => {
-            value.parse::<f32>().is_ok_and(|n| (0.0..=80.0).contains(&n))
-        }
-        "cursor" => matches!(value, "auto" | "default" | "pointer" | "grab" | "not-allowed"),
+        "transform_rotate" => value
+            .parse::<f32>()
+            .is_ok_and(|n| (-360.0..=360.0).contains(&n)),
+        "filter_blur" | "backdrop_blur" => value
+            .parse::<f32>()
+            .is_ok_and(|n| (0.0..=80.0).contains(&n)),
+        "cursor" => matches!(
+            value,
+            "auto" | "default" | "pointer" | "grab" | "not-allowed"
+        ),
         "transition" => safe_transition(value),
         "hide" => matches!(value, "yes" | "no"),
         "motion" => crate::motion::known_preset(value),
@@ -341,7 +360,10 @@ fn color_or_empty(value: &str) -> bool {
     if value.is_empty() || value == "transparent" || value == "currentColor" {
         return true;
     }
-    if let Some(var) = value.strip_prefix("var(--rusto-").and_then(|s| s.strip_suffix(')')) {
+    if let Some(var) = value
+        .strip_prefix("var(--rusto-")
+        .and_then(|s| s.strip_suffix(')'))
+    {
         return !var.is_empty() && var.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     }
     if let Some(hex) = value.strip_prefix('#') {
@@ -354,9 +376,9 @@ fn color_or_empty(value: &str) -> bool {
         || lower.starts_with("hsla("))
         && value.ends_with(')')
     {
-        return value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '(' | ')' | ',' | '.' | '%' | '/' | ' '));
+        return value.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '(' | ')' | ',' | '.' | '%' | '/' | ' ')
+        });
     }
     false
 }
@@ -386,9 +408,9 @@ fn safe_grid_template(value: &str) -> bool {
     if lower.contains("url(") || lower.contains("expression") {
         return false;
     }
-    value.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '(' | ')' | ',' | '.' | '%' | '-' | ' ')
-    })
+    value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '(' | ')' | ',' | '.' | '%' | '-' | ' '))
 }
 
 fn safe_grid_span(value: &str) -> bool {
@@ -408,14 +430,15 @@ fn safe_border_side(value: &str) -> bool {
         return true;
     }
     value.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, ' ' | '#' | '(' | ')' | ',' | '.' | '%' | '/' | '-')
+        c.is_ascii_alphanumeric()
+            || matches!(c, ' ' | '#' | '(' | ')' | ',' | '.' | '%' | '/' | '-')
     })
 }
 
 fn safe_font_family(value: &str) -> bool {
-    value.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '-' | '\'' | '"')
-    })
+    value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '-' | '\'' | '"'))
 }
 
 fn safe_shadow(value: &str) -> bool {
@@ -433,9 +456,9 @@ fn safe_shadow(value: &str) -> bool {
 }
 
 fn safe_transition(value: &str) -> bool {
-    value.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '.' | '-' | '(' | ')')
-    })
+    value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '.' | '-' | '(' | ')'))
 }
 
 fn length_list(value: &str) -> bool {

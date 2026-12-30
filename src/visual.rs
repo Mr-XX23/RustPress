@@ -194,6 +194,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         })
         .collect();
     let collections = load_collections(pool, &style).await?;
+    let active_item = Some(build_collection_item(pool, post, &style).await?);
     Ok(RenderContext {
         post_id: post.id,
         post_title: post.title.clone(),
@@ -206,6 +207,7 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         site_logo: String::new(),
         posts: cards,
         collections,
+        active_item,
         categories,
         pages,
         tags,
@@ -216,6 +218,66 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
         }],
         globals: load_globals(pool).await?,
         ..RenderContext::default()
+    })
+}
+
+async fn build_collection_item(
+    pool: &Pool,
+    row: &Post,
+    permalink_style: &str,
+) -> Result<CollectionItem, AppError> {
+    let image = match row.featured_media_id {
+        Some(id) => media::find_by_id(pool, id)
+            .await?
+            .map(|m| m.url())
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    let href = if row.post_type == "post" {
+        content::permalink(permalink_style, row)
+    } else if row.post_type == "page" {
+        format!("/{}", row.slug)
+    } else {
+        format!("/{}/{}", row.post_type, row.slug)
+    };
+    let mut fields = BTreeMap::new();
+    if let Some(author) = users::find_account(pool, row.author_id).await? {
+        fields.insert("author".into(), author.display_name);
+    }
+    let post_cats = content::terms_for_post(pool, row.id, "category").await?;
+    if let Some(first_cat) = post_cats.first() {
+        fields.insert("category".into(), first_cat.name.clone());
+    }
+    if !matches!(row.post_type.as_str(), "post" | "page") {
+        for f in crate::types::fields_for(pool, &row.post_type, Some(row.id)).await? {
+            fields.insert(f.key, f.value);
+        }
+    }
+    let excerpt = if row.excerpt.trim().is_empty() {
+        row.body_markdown
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .chars()
+            .take(140)
+            .collect()
+    } else {
+        row.excerpt.clone()
+    };
+    let date = row
+        .published_at
+        .as_deref()
+        .map(|d| d.chars().take(10).collect())
+        .unwrap_or_default();
+    Ok(CollectionItem {
+        title: row.title.clone(),
+        slug: row.slug.clone(),
+        href,
+        excerpt,
+        post_type: row.post_type.clone(),
+        image,
+        date,
+        fields,
     })
 }
 
@@ -235,47 +297,7 @@ async fn load_collections(
         let rows = content::list_published(pool, &slug).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
-            let image = match row.featured_media_id {
-                Some(id) => media::find_by_id(pool, id)
-                    .await?
-                    .map(|m| m.url())
-                    .unwrap_or_default(),
-                None => String::new(),
-            };
-            let href = if row.post_type == "post" {
-                content::permalink(permalink_style, &row)
-            } else if row.post_type == "page" {
-                format!("/{}", row.slug)
-            } else {
-                format!("/{}/{}", row.post_type, row.slug)
-            };
-            let mut fields = BTreeMap::new();
-            if !matches!(row.post_type.as_str(), "post" | "page") {
-                for f in crate::types::fields_for(pool, &row.post_type, Some(row.id)).await? {
-                    fields.insert(f.key, f.value);
-                }
-            }
-            let excerpt = if row.excerpt.trim().is_empty() {
-                row.body_markdown
-                    .lines()
-                    .find(|l| !l.trim().is_empty())
-                    .unwrap_or("")
-                    .chars()
-                    .take(140)
-                    .collect()
-            } else {
-                row.excerpt.clone()
-            };
-            let item = CollectionItem {
-                title: row.title,
-                slug: row.slug,
-                href,
-                excerpt,
-                post_type: row.post_type,
-                image,
-                date: row.published_at.unwrap_or_default(),
-                fields,
-            };
+            let item = build_collection_item(pool, &row, permalink_style).await?;
             all_items.push(item.clone());
             items.push(item);
         }

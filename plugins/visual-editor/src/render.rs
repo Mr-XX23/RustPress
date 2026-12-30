@@ -72,14 +72,14 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     } else {
         document.layout.clone()
     };
-    let global_chrome = document
-        .settings
-        .get("global_chrome")
-        .map(String::as_str)
-        == Some("yes");
+    let global_chrome = document.settings.get("global_chrome").map(String::as_str) == Some("yes");
     let mut html = format!(
         "<div class=\"ve-doc ve-mode-{} ve-layout-{layout}\">",
-        if document.mode == "mobile" { "mobile" } else { "web" }
+        if document.mode == "mobile" {
+            "mobile"
+        } else {
+            "web"
+        }
     );
     for node in &document.elements {
         render_node(node, ctx, &mut html, &mut css, true);
@@ -213,7 +213,14 @@ fn render_node(
                 }
                 if mode == "marquee" {
                     let mut track_items = String::new();
-                    render_container_children(node, ctx, collection, &mut track_items, css, emit_css);
+                    render_container_children(
+                        node,
+                        ctx,
+                        collection,
+                        &mut track_items,
+                        css,
+                        emit_css,
+                    );
                     html.push_str("<div class=\"ve-marquee-viewport\"><div class=\"ve-marquee-track\"><div class=\"ve-marquee-group\">");
                     html.push_str(&track_items);
                     html.push_str("</div><div class=\"ve-marquee-group\" aria-hidden=\"true\">");
@@ -223,9 +230,13 @@ fn render_node(
                     html.push_str("<div class=\"ve-carousel-track\" tabindex=\"0\" role=\"group\" aria-label=\"Slides\">");
                     render_carousel_slides(node, ctx, collection, html, css, emit_css);
                     html.push_str("</div>");
-                    html.push_str("<p class=\"ve-sr-only\" role=\"status\" aria-live=\"polite\"></p>");
+                    html.push_str(
+                        "<p class=\"ve-sr-only\" role=\"status\" aria-live=\"polite\"></p>",
+                    );
                     if show_dots {
-                        html.push_str("<nav class=\"ve-carousel-dots\" aria-label=\"Choose a slide\"></nav>");
+                        html.push_str(
+                            "<nav class=\"ve-carousel-dots\" aria-label=\"Choose a slide\"></nav>",
+                        );
                     }
                 }
                 html.push_str("</section>");
@@ -275,6 +286,14 @@ fn render_node(
             html.push_str("</div>");
         }
         "widget" => {
+            if node.widget == "progress" {
+                let raw_num = interpolate(document::setting(node, "number"), ctx);
+                let pct = raw_num.trim().parse::<u8>().unwrap_or(0).min(100);
+                let rule = format!(".ve-progress-fill.ve-pct-{pct}{{width:{pct}%}}");
+                if !css.contains(&rule) {
+                    css.push_str(&rule);
+                }
+            }
             html.push_str(&format!(
                 "<div class=\"ve-widget ve-{}{hide}{motion_classes}\" data-ve=\"{}\" data-widget=\"{}\"{motion_attrs}>",
                 node.id,
@@ -542,17 +561,20 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             out
         }
         "avatar" => {
-            let initials = document::setting(node, "initials");
-            let initials = if initials.is_empty() {
-                text.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "U".into())
+            let raw_initials = interpolate(document::setting(node, "initials"), ctx);
+            let initials = if raw_initials.trim().is_empty() {
+                text.chars()
+                    .next()
+                    .map(|c| c.to_ascii_uppercase().to_string())
+                    .unwrap_or_else(|| "U".into())
             } else {
-                initials.chars().take(2).collect()
+                raw_initials.trim().chars().take(2).collect()
             };
-            let sub = document::setting(node, "body");
+            let sub = interpolate(document::setting(node, "body"), ctx);
             let sub_html = if sub.is_empty() {
                 String::new()
             } else {
-                format!("<span class=\"ve-avatar-sub\">{}</span>", escape(sub))
+                format!("<span class=\"ve-avatar-sub\">{}</span>", escape(&sub))
             };
             format!(
                 "<div class=\"ve-avatar-row\"><span class=\"ve-avatar-circle\">{}</span><div class=\"ve-avatar-meta\"><strong>{}</strong>{sub_html}</div></div>",
@@ -748,24 +770,26 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             escape(&text)
         ),
         "progress" => {
-            let right = document::setting(node, "label_right");
+            let raw_num = interpolate(document::setting(node, "number"), ctx);
+            let pct = raw_num.trim().parse::<u8>().unwrap_or(0).min(100);
+            let right = interpolate(document::setting(node, "label_right"), ctx);
             let head_html = if text.is_empty() && right.is_empty() {
                 String::new()
             } else {
                 format!(
                     "<div class=\"ve-progress-head\"><span>{}</span><span>{}</span></div>",
                     escape(&text),
-                    escape(right)
+                    escape(&right)
                 )
             };
-            let sub = document::setting(node, "body");
+            let sub = interpolate(document::setting(node, "body"), ctx);
             let sub_html = if sub.is_empty() {
                 String::new()
             } else {
-                format!("<span class=\"ve-progress-sub\">{}</span>", escape(sub))
+                format!("<span class=\"ve-progress-sub\">{}</span>", escape(&sub))
             };
             format!(
-                "<div class=\"ve-progress\">{head_html}<div class=\"ve-progress-track\"><div class=\"ve-progress-fill\"></div></div>{sub_html}</div>"
+                "<div class=\"ve-progress\">{head_html}<div class=\"ve-progress-track\"><div class=\"ve-progress-fill ve-pct-{pct}\"></div></div>{sub_html}</div>"
             )
         }
         "testimonial" => format!(
@@ -890,15 +914,36 @@ fn write_css(node: &Node, css: &mut String) {
     let selector = format!(".ve-{}", node.id);
     let inner = inner_selector(node);
     let motion_vars = node.motion.css_vars();
-    emit_split_css(&selector, inner, &node.widget, &node.style.desktop, &motion_vars, css);
+    emit_split_css(
+        &selector,
+        inner,
+        &node.widget,
+        &node.style.desktop,
+        &motion_vars,
+        css,
+    );
 
     let mut tablet_buf = String::new();
-    emit_split_css(&selector, inner, &node.widget, &node.style.tablet, "", &mut tablet_buf);
+    emit_split_css(
+        &selector,
+        inner,
+        &node.widget,
+        &node.style.tablet,
+        "",
+        &mut tablet_buf,
+    );
     if !tablet_buf.is_empty() {
         css.push_str(&format!("@media (max-width:1024px){{{tablet_buf}}}"));
     }
     let mut mobile_buf = String::new();
-    emit_split_css(&selector, inner, &node.widget, &node.style.mobile, "", &mut mobile_buf);
+    emit_split_css(
+        &selector,
+        inner,
+        &node.widget,
+        &node.style.mobile,
+        "",
+        &mut mobile_buf,
+    );
     if !mobile_buf.is_empty() {
         css.push_str(&format!("@media (max-width:767px){{{mobile_buf}}}"));
     }
@@ -946,17 +991,13 @@ fn write_css(node: &Node, css: &mut String) {
     }
     match node.widget.as_str() {
         "progress" => {
-            let value = document::setting(node, "number")
-                .parse::<u8>()
-                .unwrap_or(0)
-                .min(100);
             let fill = safe_color_or(
                 document::setting(node, "fill_color"),
                 "var(--rusto-primary, #3e4fd4)",
             );
             let track = safe_color_or(document::setting(node, "track_color"), "#e1e3ee");
             css.push_str(&format!(
-                "{selector} .ve-progress-track{{background:{track}}}{selector} .ve-progress-fill{{width:{value}%;background:{fill}}}"
+                "{selector} .ve-progress-track{{background:{track}}}{selector} .ve-progress-fill{{background:{fill}}}"
             ));
         }
         "sparkline" => {
@@ -1233,34 +1274,111 @@ fn social_html(node: &Node, ctx: &RenderContext) -> String {
 }
 
 fn form_html(node: &Node, ctx: &RenderContext) -> String {
+    let layout = if document::setting(node, "form_layout") == "grid" {
+        " ve-form-grid"
+    } else {
+        ""
+    };
+    let submit_label = document::setting(node, "label");
+    let submit_label = if submit_label.trim().is_empty() {
+        "Send Message"
+    } else {
+        submit_label.trim()
+    };
+    let success_msg = document::setting(node, "body");
+    let success_attr = if success_msg.trim().is_empty() {
+        String::new()
+    } else {
+        format!(" data-success-msg=\"{}\"", escape(success_msg.trim()))
+    };
     let mut html = format!(
-        "<form class=\"ve-form\" method=\"post\" action=\"/visual/forms\"><input type=\"hidden\" name=\"post_id\" value=\"{}\"><input type=\"hidden\" name=\"element_id\" value=\"{}\">",
+        "<form class=\"ve-form{layout}\" method=\"post\" action=\"/visual/forms\" data-ve-form{success_attr}><input type=\"hidden\" name=\"post_id\" value=\"{}\"><input type=\"hidden\" name=\"element_id\" value=\"{}\">",
         ctx.post_id,
         escape(&node.id)
     );
-    for (index, line) in document::setting(node, "items").lines().enumerate() {
+    for (index, raw_line) in document::setting(node, "items").lines().enumerate() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
         let mut parts = line.split('|');
-        let kind = parts.next().unwrap_or("text");
-        let label = parts.next().unwrap_or("Field");
-        let name = parts.next().unwrap_or("field");
+        let raw_kind = parts.next().unwrap_or("text").trim();
+        let label = parts.next().unwrap_or("Field").trim();
+        let name = safe_id(parts.next().unwrap_or("field").trim());
+        let name = if name.is_empty() {
+            format!("field_{index}")
+        } else {
+            name
+        };
+        let placeholder = parts.next().unwrap_or("").trim();
+        let ph_attr = if placeholder.is_empty() {
+            String::new()
+        } else {
+            format!(" placeholder=\"{}\"", escape(placeholder))
+        };
+        let (kind, required_attr) = if let Some(stripped) = raw_kind.strip_suffix('?') {
+            (stripped, "")
+        } else {
+            (raw_kind, " required")
+        };
         let id = format!("ve-{}-{index}", node.id);
-        html.push_str(&format!("<label for=\"{id}\">{}</label>", escape(label)));
+        if kind == "checkbox" {
+            html.push_str(&format!(
+                "<label class=\"ve-form-check ve-form-span-full\" for=\"{id}\"><input id=\"{id}\" name=\"{}\" type=\"checkbox\" value=\"yes\"{required_attr}><span>{}</span></label>",
+                escape(&name),
+                escape(label)
+            ));
+            continue;
+        }
+        if let Some(opts) = kind.strip_prefix("select:") {
+            html.push_str(&format!(
+                "<div class=\"ve-form-field\"><label for=\"{id}\">{}</label><select id=\"{id}\" name=\"{}\"{required_attr}>",
+                escape(label),
+                escape(&name)
+            ));
+            for opt in opts.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                html.push_str(&format!(
+                    "<option value=\"{}\">{}</option>",
+                    escape(opt),
+                    escape(opt)
+                ));
+            }
+            html.push_str("</select></div>");
+            continue;
+        }
+        let span_cls = if kind == "textarea" {
+            " ve-form-span-full"
+        } else {
+            ""
+        };
+        html.push_str(&format!(
+            "<div class=\"ve-form-field{span_cls}\"><label for=\"{id}\">{}</label>",
+            escape(label)
+        ));
         match kind {
             "textarea" => html.push_str(&format!(
-                "<textarea id=\"{id}\" name=\"{}\" required></textarea>",
-                escape(&safe_id(name))
+                "<textarea id=\"{id}\" name=\"{}\" rows=\"4\"{ph_attr}{required_attr}></textarea>",
+                escape(&name)
             )),
             "email" => html.push_str(&format!(
-                "<input id=\"{id}\" name=\"{}\" type=\"email\" autocomplete=\"email\" required>",
-                escape(&safe_id(name))
+                "<input id=\"{id}\" name=\"{}\" type=\"email\" autocomplete=\"email\"{ph_attr}{required_attr}>",
+                escape(&name)
+            )),
+            "tel" => html.push_str(&format!(
+                "<input id=\"{id}\" name=\"{}\" type=\"tel\" autocomplete=\"tel\"{ph_attr}{required_attr}>",
+                escape(&name)
             )),
             _ => html.push_str(&format!(
-                "<input id=\"{id}\" name=\"{}\" type=\"text\" required>",
-                escape(&safe_id(name))
+                "<input id=\"{id}\" name=\"{}\" type=\"text\"{ph_attr}{required_attr}>",
+                escape(&name)
             )),
         }
+        html.push_str("</div>");
     }
-    html.push_str("<button type=\"submit\">Send</button></form>");
+    html.push_str(&format!(
+        "<div class=\"ve-form-actions ve-form-span-full\"><button type=\"submit\" class=\"ve-form-submit\">{}</button></div><p class=\"ve-form-status ve-form-span-full\" role=\"status\" aria-live=\"polite\" hidden></p></form>",
+        escape(submit_label)
+    ));
     html
 }
 

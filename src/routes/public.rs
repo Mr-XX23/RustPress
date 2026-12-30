@@ -343,17 +343,35 @@ pub async fn date_year_month(
     Path((year, month)): Path<(String, String)>,
     Query(query): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    if !is_year(&year) || !is_month(&month) {
-        return not_found(&state).await;
+    if is_year(&year) && is_month(&month) {
+        return date_archive(
+            &state,
+            &headers,
+            &year,
+            Some(&month),
+            query.page.unwrap_or(1).max(1),
+        )
+        .await;
     }
-    date_archive(
-        &state,
-        &headers,
-        &year,
-        Some(&month),
-        query.page.unwrap_or(1).max(1),
-    )
-    .await
+    if let Some(pt) = crate::types::find_type(&state.pool, &year).await?
+        && pt.public
+        && let Some(post) = content::find_published(&state.pool, &month).await?
+        && post.post_type == pt.slug
+    {
+        return show_found(
+            &state,
+            &headers,
+            post,
+            CommentQuery {
+                comment: String::new(),
+                reply: String::new(),
+                page: None,
+            },
+            format!("/{year}/{month}"),
+        )
+        .await;
+    }
+    not_found(&state).await
 }
 
 pub async fn date_year_month_page(

@@ -415,7 +415,8 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         .await
         .unwrap();
     let canvas_css_text = body_string(canvas_css).await;
-    assert!(canvas_css_text.contains(".ve-pr1 .ve-progress-fill{width:26%;background:#ffffff}"));
+    assert!(canvas_css_text.contains(".ve-pr1 .ve-progress-fill{background:#ffffff}"));
+    assert!(canvas_css_text.contains(".ve-progress-fill.ve-pct-26{width:26%}"));
     assert!(canvas_css_text.contains(".ve-sp1 .ve-spark-bar:nth-child(4){"));
     assert!(
         canvas_css_text.contains(".ve-tl1 .ve-tl-item:nth-child(1) .ve-tl-dot{background:#10b981}")
@@ -599,6 +600,18 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert!(pro_html.contains("Dune"));
     assert!(pro_html.contains("By Frank Herbert"));
     assert!(pro_html.contains("href=\"/book/dune\""));
+    let cpt_single = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/book/dune")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cpt_single.status(), StatusCode::OK);
+    assert!(body_string(cpt_single).await.contains("Dune"));
     assert!(
         !pro_html.contains("style=\""),
         "strict CSP forbids inline style attributes"
@@ -808,6 +821,91 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         !car_html.contains("style=\""),
         "strict CSP forbids inline style attributes"
     );
+
+    // Phase 2: Dynamic Progress/Avatar interpolation inside Collection Loop + Dynamic Form JSON API
+    let dyn_doc = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            {
+                "id": "dynloop",
+                "kind": "container",
+                "settings": { "collection": "all", "limit": "5" },
+                "children": [
+                    { "id": "dav", "kind": "widget", "widget": "avatar", "settings": { "text": "{{field.author}}", "body": "{{date}}" } },
+                    { "id": "dpr", "kind": "widget", "widget": "progress", "settings": { "number": "78", "fill_color": "#ff7468" } }
+                ]
+            },
+            {
+                "id": "cform",
+                "kind": "widget",
+                "widget": "form",
+                "settings": {
+                    "form_layout": "grid",
+                    "label": "SUBMIT",
+                    "body": "We received your inquiry!",
+                    "items": "text|First Name|first_name|Jane\nemail|Email|email|jane@akcel.org\nselect:Medical,Technology,Design|Category|category\ntextarea|Message|message|Tell us about your project\ncheckbox|Accept terms|terms"
+                }
+            }
+        ]
+    });
+    let save_dyn = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": dyn_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_dyn.status(), StatusCode::NO_CONTENT);
+    let dyn_html = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/wallet-app")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(dyn_html.contains("ve-pct-78"));
+    assert!(dyn_html.contains("ve-form-grid"));
+    assert!(dyn_html.contains("data-ve-form"));
+    assert!(dyn_html.contains("<select id=\"ve-cform-2\" name=\"category\" required>"));
+    assert!(dyn_html.contains(">SUBMIT</button>"));
+    assert!(
+        !dyn_html.contains("style=\""),
+        "strict CSP forbids inline style attributes"
+    );
+
+    let form_json = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/visual/forms")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ACCEPT, "application/json")
+                .body(Body::from(format!(
+                    "post_id={post_id}&element_id=cform&first_name=Maya&email=maya%40akcel.org&category=Medical&message=Hello"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(form_json.status(), StatusCode::OK);
+    let form_json_body = body_string(form_json).await;
+    assert!(form_json_body.contains("\"ok\":true"));
 
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -95,7 +95,12 @@ const syncCardVisibility = (container) => {
   cards.forEach((card) => {
     const hidden = card.dataset.searchHidden === "1" || card.dataset.chipHidden === "1";
     card.hidden = hidden;
-    if (!hidden) visibleCount++;
+    if (!hidden) {
+      visibleCount++;
+      if (card.classList.contains("ru-scroll-reveal")) {
+        card.classList.add("ru-in-view");
+      }
+    }
   });
   let empty = container.querySelector(":scope > .ve-search-empty");
   if (cards.length > 0 && visibleCount === 0) {
@@ -453,3 +458,47 @@ if (parallaxNodes.length > 0 && !reduceMotion) {
   );
   updateParallax();
 }
+
+// Progressive-Enhancement Dynamic Form Submission (/visual/forms)
+document.querySelectorAll("form[data-ve-form]").forEach((form) => {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const status = form.querySelector(".ve-form-status");
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    if (status) {
+      status.hidden = true;
+      status.classList.remove("is-error");
+    }
+    try {
+      const body = new URLSearchParams();
+      new FormData(form).forEach((val, key) => {
+        body.append(key, typeof val === "string" ? val : "");
+      });
+      const res = await fetch(form.getAttribute("action") || "/visual/forms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: body.toString(),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      const customMsg = form.getAttribute("data-success-msg");
+      if (status) {
+        status.textContent = customMsg || data.message || "Thank you! Your message has been sent.";
+        status.hidden = false;
+      }
+      form.reset();
+    } catch {
+      if (status) {
+        status.textContent = "Could not send right now. Please try again.";
+        status.classList.add("is-error");
+        status.hidden = false;
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+});

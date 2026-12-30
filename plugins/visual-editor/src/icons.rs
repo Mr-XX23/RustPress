@@ -126,11 +126,7 @@ pub const ICONS: &[(&str, &str, &str)] = &[
         "Star",
         r##"<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>"##,
     ),
-    (
-        "check",
-        "Check",
-        r##"<path d="M20 6 9 17l-5-5"/>"##,
-    ),
+    ("check", "Check", r##"<path d="M20 6 9 17l-5-5"/>"##),
     (
         "heart",
         "Heart",
@@ -221,16 +217,8 @@ pub const ICONS: &[(&str, &str, &str)] = &[
         "Repeat",
         r##"<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>"##,
     ),
-    (
-        "chevron-left",
-        "Back",
-        r##"<path d="m15 18-6-6 6-6"/>"##,
-    ),
-    (
-        "chevron-right",
-        "Next",
-        r##"<path d="m9 18 6-6-6-6"/>"##,
-    ),
+    ("chevron-left", "Back", r##"<path d="m15 18-6-6 6-6"/>"##),
+    ("chevron-right", "Next", r##"<path d="m9 18 6-6-6-6"/>"##),
     (
         "music",
         "Music",

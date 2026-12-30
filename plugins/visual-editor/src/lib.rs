@@ -147,7 +147,11 @@ mod tests {
         assert!(rendered.css.contains("transform:scale(1.02);"));
         assert!(rendered.css.contains(".ve-grid1:hover{"));
         assert!(rendered.css.contains("--ru-dur:650ms;--ru-delay:120ms;"));
-        assert!(rendered.html.contains("ve-motion-fade-up ru-scroll-reveal ru-hover-lift"));
+        assert!(
+            rendered
+                .html
+                .contains("ve-motion-fade-up ru-scroll-reveal ru-hover-lift")
+        );
         assert!(rendered.html.contains("data-ru-scroll=\"1\""));
         assert!(rendered.html.contains("ve-app-bar"));
         assert!(rendered.html.contains("ve-bottom-nav"));

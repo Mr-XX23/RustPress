@@ -476,6 +476,17 @@ pub async fn submit_form(
         .collect::<Vec<_>>()
         .join("\n");
     visual::save_form(&state.pool, post_id, &payload).await?;
+    let wants_json = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("application/json"));
+    if wants_json {
+        return Ok(axum::Json(serde_json::json!({
+            "ok": true,
+            "message": "Thank you! Your message has been received."
+        }))
+        .into_response());
+    }
     Ok(Html("<!DOCTYPE html><html lang=\"en\"><body><p>Thanks. The form was sent.</p><p><a href=\"/\">Back</a></p></body></html>".to_string()).into_response())
 }
 

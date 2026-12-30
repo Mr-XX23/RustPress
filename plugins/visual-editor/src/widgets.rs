@@ -78,9 +78,9 @@ pub fn category_of(id: &str) -> &'static str {
         "app-bar" | "bottom-nav" | "card" | "input" | "switch" => "mobile",
         "sparkline" | "timeline" | "avatar" | "filter-chips" => "pro",
         "nav-menu" | "search" | "categories" | "pages" | "tag-cloud" | "archives" | "rss"
-        | "sidebar" | "site-title" | "site-logo" | "page-title" | "post-title"
-        | "post-content" | "post-excerpt" | "featured-image" | "author-box" | "post-nav"
-        | "post-comments" | "posts" | "portfolio" => "cms",
+        | "sidebar" | "site-title" | "site-logo" | "page-title" | "post-title" | "post-content"
+        | "post-excerpt" | "featured-image" | "author-box" | "post-nav" | "post-comments"
+        | "posts" | "portfolio" => "cms",
         _ => "pro",
     }
 }
