@@ -604,5 +604,32 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         "strict CSP forbids inline style attributes"
     );
 
+    // React Native TSX export emits native <Modal> + <FlatList> + setActiveModal + item bindings
+    let pro_rn = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/admin/visual/{post_id}/export?format=react-native"
+                ))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let pro_rn_code = body_string(pro_rn).await;
+    assert!(pro_rn_code.contains("Modal,"));
+    assert!(pro_rn_code.contains("FlatList,"));
+    assert!(
+        pro_rn_code
+            .contains("const [activeModal, setActiveModal] = useState<string | null>(null);")
+    );
+    assert!(pro_rn_code.contains("setActiveModal('dlg1')"));
+    assert!(pro_rn_code.contains("<Modal visible={activeModal === 'dlg1'}"));
+    assert!(pro_rn_code.contains("<FlatList data={collections['book'] ?? []}"));
+    assert!(pro_rn_code.contains("{item.title}"));
+    assert!(pro_rn_code.contains("{item.fields?.['writer'] ?? ''}"));
+
     let _ = std::fs::remove_dir_all(dir);
 }
