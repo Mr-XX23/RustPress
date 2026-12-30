@@ -290,7 +290,7 @@ document.querySelectorAll("aside[data-sidebar-drawer]").forEach((aside) => {
   });
 });
 
-// Rusto Pro Carousel Runtime (Snap + Center Showcase + Autoplay)
+// Rusto Pro Carousel Runtime (Snap + Center Showcase + Autoplay with Reachable Stops)
 const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.querySelectorAll("[data-carousel]").forEach((carousel) => {
   const mode = carousel.getAttribute("data-carousel") || "snap";
@@ -300,37 +300,44 @@ document.querySelectorAll("[data-carousel]").forEach((carousel) => {
   const slides = [...track.querySelectorAll(":scope > .ve-carousel-slide")];
   if (!slides.length) return;
   const dotsWrap = carousel.querySelector(":scope > .ve-carousel-dots");
+  const controlsWrap = carousel.querySelector(":scope > .ve-carousel-controls");
   const statusEl = carousel.querySelector(':scope > [role="status"]');
   const prevBtn = carousel.querySelector(':scope > .ve-carousel-controls [data-direction="previous"]');
   const nextBtn = carousel.querySelector(':scope > .ve-carousel-controls [data-direction="next"]');
 
-  const dots = [];
-  if (dotsWrap) {
-    dotsWrap.innerHTML = "";
-    slides.forEach((slide, idx) => {
-      const dot = document.createElement("button");
-      dot.type = "button";
-      dot.className = "ve-carousel-dot";
-      dot.setAttribute("aria-label", slide.getAttribute("data-marker-name") || `Go to slide ${idx + 1}`);
-      if (idx === 0) dot.setAttribute("aria-current", "true");
-      dot.addEventListener("click", () => goTo(idx, true));
-      dotsWrap.appendChild(dot);
-      dots.push(dot);
-    });
-  }
-
+  let stops = [0];
+  let dots = [];
   let current = 0;
-  let lastAnnounced = 0;
+  let lastAnnounced = -1;
+
+  const computeStops = () => {
+    const maxScroll = Math.max(0, Math.round(track.scrollWidth - track.clientWidth));
+    if (maxScroll <= 4) return [0];
+    const raw = slides.map((slide) => {
+      const pos =
+        mode === "center"
+          ? slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2
+          : slide.offsetLeft - 4;
+      return Math.max(0, Math.min(maxScroll, Math.round(pos)));
+    });
+    const unique = [];
+    for (const pos of raw) {
+      if (unique.length === 0 || Math.abs(pos - unique[unique.length - 1]) > 8) {
+        unique.push(pos);
+      }
+    }
+    if (unique.length > 0 && maxScroll - unique[unique.length - 1] > 16) {
+      unique.push(maxScroll);
+    }
+    return unique.length ? unique : [0];
+  };
 
   const nearestIndex = () => {
-    const trackRect = track.getBoundingClientRect();
-    const targetX = mode === "center" ? trackRect.left + trackRect.width / 2 : trackRect.left + 8;
+    const cur = track.scrollLeft;
     let best = 0;
     let bestDist = Infinity;
-    slides.forEach((slide, idx) => {
-      const r = slide.getBoundingClientRect();
-      const x = mode === "center" ? r.left + r.width / 2 : r.left;
-      const d = Math.abs(x - targetX);
+    stops.forEach((pos, idx) => {
+      const d = Math.abs(pos - cur);
       if (d < bestDist) {
         bestDist = d;
         best = idx;
@@ -340,28 +347,61 @@ document.querySelectorAll("[data-carousel]").forEach((carousel) => {
   };
 
   const syncDots = (idx) => {
-    current = idx;
+    const clamped = Math.max(0, Math.min(stops.length - 1, idx));
+    current = clamped;
     dots.forEach((d, i) => {
-      if (i === idx) d.setAttribute("aria-current", "true");
+      if (i === clamped) d.setAttribute("aria-current", "true");
       else d.removeAttribute("aria-current");
     });
   };
 
   const goTo = (idx, announce = false) => {
-    const next = ((idx % slides.length) + slides.length) % slides.length;
-    const slide = slides[next];
-    if (!slide) return;
+    if (stops.length <= 1) return;
+    const next = ((idx % stops.length) + stops.length) % stops.length;
     syncDots(next);
-    const left =
-      mode === "center"
-        ? slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2
-        : slide.offsetLeft - 4;
-    track.scrollTo({ left: Math.max(0, left), behavior: prefersReduced ? "instant" : "smooth" });
+    track.scrollTo({
+      left: stops[next],
+      behavior: prefersReduced ? "instant" : "smooth",
+    });
     if (announce && statusEl && next !== lastAnnounced) {
       lastAnnounced = next;
-      statusEl.textContent = `Slide ${next + 1} of ${slides.length}`;
+      statusEl.textContent = `Slide ${next + 1} of ${stops.length}`;
     }
   };
+
+  const rebuild = () => {
+    const nextStops = computeStops();
+    const same =
+      nextStops.length === stops.length &&
+      nextStops.every((v, i) => Math.abs(v - stops[i]) <= 2);
+    stops = nextStops;
+    const interactive = stops.length > 1;
+    if (controlsWrap) controlsWrap.hidden = !interactive;
+    if (dotsWrap) {
+      dotsWrap.hidden = !interactive;
+      if (!same || dots.length !== stops.length) {
+        dotsWrap.innerHTML = "";
+        dots = stops.map((_, idx) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "ve-carousel-dot";
+          dot.setAttribute("aria-label", `Go to slide ${idx + 1} of ${stops.length}`);
+          dot.addEventListener("click", () => goTo(idx, true));
+          dotsWrap.appendChild(dot);
+          return dot;
+        });
+      }
+    }
+    syncDots(nearestIndex());
+  };
+
+  rebuild();
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => rebuild());
+    ro.observe(track);
+  } else {
+    window.addEventListener("resize", rebuild, { passive: true });
+  }
 
   prevBtn?.addEventListener("click", () => goTo(current - 1, true));
   nextBtn?.addEventListener("click", () => goTo(current + 1, true));
@@ -373,7 +413,7 @@ document.querySelectorAll("[data-carousel]").forEach((carousel) => {
     syncDots(idx);
     if (statusEl && idx !== lastAnnounced) {
       lastAnnounced = idx;
-      statusEl.textContent = `Slide ${idx + 1} of ${slides.length}`;
+      statusEl.textContent = `Slide ${idx + 1} of ${stops.length}`;
     }
   };
   track.addEventListener(
@@ -404,7 +444,7 @@ document.querySelectorAll("[data-carousel]").forEach((carousel) => {
     carousel.addEventListener("focusin", () => { paused = true; });
     carousel.addEventListener("focusout", () => { paused = false; });
     setInterval(() => {
-      if (!paused && !document.hidden) goTo(current + 1, false);
+      if (!paused && !document.hidden && stops.length > 1) goTo(current + 1, false);
     }, autoplayMs);
   }
 });
