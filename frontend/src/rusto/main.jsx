@@ -1,0 +1,50 @@
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { Studio } from "./Studio.jsx";
+import "./rusto.css";
+
+const rootEl = document.getElementById("rusto-root");
+if (rootEl) {
+  const startersEl = document.getElementById("rusto-starters");
+  const savedEl = document.getElementById("rusto-saved-templates");
+  const iconsEl = document.getElementById("rusto-icons");
+  let widgets = [];
+  let starters = [];
+  let savedTemplates = [];
+  let icons = [];
+  try {
+    widgets = JSON.parse(rootEl.dataset.widgets || "[]");
+  } catch {
+    widgets = [];
+  }
+  try {
+    starters = JSON.parse(startersEl?.textContent || "[]");
+  } catch {
+    starters = [];
+  }
+  try {
+    savedTemplates = JSON.parse(savedEl?.textContent || "[]");
+  } catch {
+    savedTemplates = [];
+  }
+  try {
+    icons = JSON.parse(iconsEl?.textContent || "[]");
+  } catch {
+    icons = [];
+  }
+  createRoot(rootEl).render(
+    <Studio
+      config={{
+        postId: rootEl.dataset.postId,
+        title: rootEl.dataset.title || "Untitled",
+        csrf: rootEl.dataset.csrf || "",
+        backHref: rootEl.dataset.backHref || "/admin",
+        previewHref: rootEl.dataset.previewHref || "/",
+        widgets,
+        icons,
+        starters,
+        savedTemplates,
+      }}
+    />,
+  );
+}

@@ -1,50 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="rusto-root">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/static/app.css">
+  <meta name="color-scheme" content="dark">
+  <link rel="preload" href="/static/fonts/plus-jakarta.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/visual-editor.css">
   <link rel="stylesheet" href="/static/visual-editor-admin.css">
-  <title>Visual editor · {{ title }}</title>
+  <title>Rusto Studio · {{ title }}</title>
 </head>
-<body class="admin-body ve-editor-body">
-  <div id="ve-app" class="ve-app" data-post-id="{{ post_id }}" data-csrf="{{ csrf_token }}" data-widgets="{{ widgets }}">
-    <aside class="ve-panel">
-      <p><a href="{{ back_href }}">Back to {{ title }}</a></p>
-      <h1>Visual editor</h1>
-      <p class="muted">Markdown stays saved on the post. This document is separate.</p>
-      <div class="ve-toolbar">
-        <button type="button" id="ve-add-section">Add section</button>
-        <button type="button" class="secondary" id="ve-add-columns">Two columns</button>
-      </div>
-      <h2>Widgets</h2>
-      <div id="ve-widgets" class="ve-widget-list"></div>
-    </aside>
-    <div class="ve-canvas-wrap">
-      <div class="ve-toolbar">
-        <button type="button" class="secondary" data-device="desktop">Desktop</button>
-        <button type="button" class="secondary" data-device="tablet">Tablet</button>
-        <button type="button" class="secondary" data-device="mobile">Mobile</button>
-        <button type="button" class="secondary" id="ve-undo">Undo</button>
-        <button type="button" class="secondary" id="ve-redo">Redo</button>
-        <button type="button" id="ve-save">Save</button>
-        <a class="secondary" href="{{ preview_href }}">Preview</a>
-        <span id="ve-status" role="status"></span>
-      </div>
-      <div id="ve-canvas" class="ve-canvas" data-device="desktop"></div>
-      <form class="ve-toolbar" id="ve-template-form">
-        <label for="ve-template-name">Template name</label>
-        <input id="ve-template-name" name="name">
-        <button type="button" id="ve-template">Save template</button>
-      </form>
-    </div>
-    <aside class="ve-panel">
-      <div id="ve-inspector" class="ve-inspector"></div>
-      <h2>Navigator</h2>
-      <div id="ve-nav" class="ve-nav-list"></div>
-    </aside>
-  </div>
-  <div id="ve-live" class="ve-live" aria-live="polite"></div>
+<body class="rusto-body">
+  <div
+    id="rusto-root"
+    data-post-id="{{ post_id }}"
+    data-title="{{ title }}"
+    data-csrf="{{ csrf_token }}"
+    data-back-href="{{ back_href }}"
+    data-preview-href="{{ preview_href }}"
+    data-widgets="{{ widgets }}"
+  ></div>
+  <script type="application/json" id="rusto-icons">{{ icons_json|safe }}</script>
+  <script type="application/json" id="rusto-starters">{{ starters_json|safe }}</script>
+  <script type="application/json" id="rusto-saved-templates">{{ saved_templates_json|safe }}</script>
   <script src="/static/visual-editor-admin.js" defer></script>
 </body>
 </html>

@@ -216,7 +216,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/visual/media", get(routes::visual::media_json))
         .route(
             "/admin/visual/templates",
-            post(routes::visual::save_template),
+            get(routes::visual::list_templates_json).post(routes::visual::save_template),
         )
         .route(
             "/admin/visual/starters",
@@ -227,6 +227,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/admin/visual/{id}/document",
             get(routes::visual::get_document).post(routes::visual::save_document),
+        )
+        .route(
+            "/admin/visual/{id}/export",
+            get(routes::visual::export_document).post(routes::visual::export_live),
         )
         .route("/admin/visual/{id}/preview", get(routes::visual::preview))
         .route(

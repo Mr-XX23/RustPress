@@ -46,11 +46,21 @@ pub struct RenderContext {
 pub struct Rendered {
     pub html: String,
     pub css: String,
+    pub layout: String,
 }
 
 pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     let mut css = String::from(".ve-doc{display:block}");
-    let mut html = String::from("<div class=\"ve-doc\">");
+    css.push_str(&style::token_css(&document.tokens));
+    let layout = if document.layout.is_empty() {
+        "theme".to_string()
+    } else {
+        document.layout.clone()
+    };
+    let mut html = format!(
+        "<div class=\"ve-doc ve-mode-{} ve-layout-{layout}\">",
+        if document.mode == "mobile" { "mobile" } else { "web" }
+    );
     for node in &document.elements {
         render_node(node, ctx, &mut html, &mut css);
     }
@@ -61,26 +71,25 @@ pub fn render(document: &Document, ctx: &RenderContext) -> Rendered {
     {
         css.push_str(&format!(".ve-doc{{background:{bg}}}"));
     }
-    Rendered { html, css }
+    Rendered { html, css, layout }
 }
 
 fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut String) {
     write_css(node, css);
-    let motion = node
+    let legacy_motion = node
         .style
         .desktop
         .get("motion")
         .map(String::as_str)
         .unwrap_or("");
     let hide = hide_class(node);
+    let motion_classes = node.motion.classes(legacy_motion);
+    let motion_attrs = node.motion.data_attrs(legacy_motion);
     match node.kind.as_str() {
-        "section" | "container" => {
+        "section" => {
             html.push_str(&format!(
-                "<section class=\"ve-section ve-{} {} {}\" data-ve=\"{}\">",
-                node.id,
-                hide,
-                motion_class(motion),
-                node.id
+                "<section class=\"ve-section ve-{}{hide}{motion_classes}\" data-ve=\"{}\"{motion_attrs}>",
+                node.id, node.id
             ));
             html.push_str("<div class=\"ve-row\">");
             for child in &node.children {
@@ -88,15 +97,22 @@ fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut St
             }
             html.push_str("</div></section>");
         }
+        "container" => {
+            html.push_str(&format!(
+                "<div class=\"ve-container ve-{}{hide}{motion_classes}\" data-ve=\"{}\"{motion_attrs}>",
+                node.id, node.id
+            ));
+            for child in &node.children {
+                render_node(child, ctx, html, css);
+            }
+            html.push_str("</div>");
+        }
         "column" => {
             let width = document::setting(node, "width");
             let width = width.parse::<u8>().unwrap_or(100).clamp(10, 100);
             html.push_str(&format!(
-                "<div class=\"ve-column ve-{} {} {}\" data-ve=\"{}\" data-width=\"{width}\">",
-                node.id,
-                hide,
-                motion_class(motion),
-                node.id
+                "<div class=\"ve-column ve-{}{hide}{motion_classes}\" data-ve=\"{}\" data-width=\"{width}\"{motion_attrs}>",
+                node.id, node.id
             ));
             for child in &node.children {
                 render_node(child, ctx, html, css);
@@ -105,10 +121,8 @@ fn render_node(node: &Node, ctx: &RenderContext, html: &mut String, css: &mut St
         }
         "widget" => {
             html.push_str(&format!(
-                "<div class=\"ve-widget ve-{} {} {}\" data-ve=\"{}\" data-widget=\"{}\">",
+                "<div class=\"ve-widget ve-{}{hide}{motion_classes}\" data-ve=\"{}\" data-widget=\"{}\"{motion_attrs}>",
                 node.id,
-                hide,
-                motion_class(motion),
                 node.id,
                 escape(&node.widget)
             ));
@@ -161,9 +175,20 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
         "video" => video_html(document::setting(node, "src")),
         "button" => {
             let href = safe_url(document::setting(node, "href"));
+            let href = if href.is_empty() { "#".into() } else { href };
             let label = if text.is_empty() { "Button".into() } else { text };
+            let variant = match document::setting(node, "variant") {
+                "secondary" | "outline" | "ghost" | "white" => document::setting(node, "variant"),
+                _ => "primary",
+            };
+            let icon_name = document::setting(node, "icon");
+            let icon_html = if icon_name.is_empty() {
+                String::new()
+            } else {
+                crate::icons::svg(icon_name, 14)
+            };
             format!(
-                "<a class=\"ve-button\" href=\"{}\">{}</a>",
+                "<a class=\"ve-button ve-btn-{variant}\" href=\"{}\">{icon_html}<span>{}</span></a>",
                 escape(&href),
                 escape(&label)
             )
@@ -179,7 +204,194 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
                 "<iframe class=\"ve-map\" title=\"Map\" loading=\"lazy\" referrerpolicy=\"no-referrer\" src=\"https://maps.google.com/maps?q={query}&output=embed\"></iframe>"
             )
         }
-        "icon" => format!("<span class=\"ve-icon\" aria-hidden=\"true\">{}</span>", escape(&icon_glyph(document::setting(node, "icon")))),
+        "icon" => {
+            let icon_name = document::setting(node, "icon");
+            let size = document::setting(node, "size")
+                .parse::<u16>()
+                .unwrap_or(18)
+                .clamp(10, 48);
+            format!(
+                "<span class=\"ve-icon-box\">{}</span>",
+                crate::icons::svg(if icon_name.is_empty() { "sparkles" } else { icon_name }, size)
+            )
+        }
+        "badge" => format!(
+            "<span class=\"ve-badge\">{}</span>",
+            escape(if text.is_empty() { "Badge" } else { &text })
+        ),
+        "sparkline" => {
+            let raw_vals = document::setting(node, "items");
+            let count = if raw_vals.trim().is_empty() {
+                10
+            } else {
+                raw_vals
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|s| s.trim().parse::<u16>().is_ok())
+                    .take(24)
+                    .count()
+            };
+            let label = document::setting(node, "label");
+            let bars = "<span class=\"ve-spark-bar\"></span>".repeat(count);
+            let label_html = if label.is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"ve-spark-label\">{}</span>", escape(label))
+            };
+            format!("<div class=\"ve-sparkline\"><div class=\"ve-spark-bars\">{bars}</div>{label_html}</div>")
+        }
+        "timeline" => {
+            let raw = document::setting(node, "items");
+            let mut out = String::from("<ul class=\"ve-timeline\">");
+            let lines: Vec<&str> = if raw.trim().is_empty() {
+                vec![
+                    "#10b981|9:02 AM|Co-founder ran 3 times via MCP",
+                    "#3e4fd4|10:40 AM|Rohan persona set · 15 skills attached",
+                ]
+            } else {
+                raw.lines().filter(|l| !l.trim().is_empty()).collect()
+            };
+            for line in lines {
+                let parts: Vec<&str> = line.split('|').collect();
+                let (time, msg) = match parts.as_slice() {
+                    [_, t, m, ..] => (t.trim(), m.trim()),
+                    [t, m] => (t.trim(), m.trim()),
+                    [m] => ("", m.trim()),
+                    _ => continue,
+                };
+                out.push_str(&format!(
+                    "<li class=\"ve-tl-item\"><span class=\"ve-tl-rail\"><span class=\"ve-tl-dot\"></span></span><div class=\"ve-tl-body\"><span class=\"ve-tl-time\">{}</span><span class=\"ve-tl-msg\">{}</span></div></li>",
+                    escape(time),
+                    escape(msg)
+                ));
+            }
+            out.push_str("</ul>");
+            out
+        }
+        "avatar" => {
+            let initials = document::setting(node, "initials");
+            let initials = if initials.is_empty() {
+                text.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "U".into())
+            } else {
+                initials.chars().take(2).collect()
+            };
+            let sub = document::setting(node, "body");
+            let sub_html = if sub.is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"ve-avatar-sub\">{}</span>", escape(sub))
+            };
+            format!(
+                "<div class=\"ve-avatar-row\"><span class=\"ve-avatar-circle\">{}</span><div class=\"ve-avatar-meta\"><strong>{}</strong>{sub_html}</div></div>",
+                escape(&initials),
+                escape(&text)
+            )
+        }
+        "filter-chips" => {
+            let raw = document::setting(node, "items");
+            let items: Vec<&str> = if raw.trim().is_empty() {
+                vec!["All", "Published", "Draft", "Archived"]
+            } else {
+                raw.split(|c| c == ',' || c == '\n')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            };
+            let mut out = String::from("<div class=\"ve-filter-chips\" data-filter-chips role=\"tablist\">");
+            for (idx, item) in items.into_iter().enumerate() {
+                out.push_str(&format!(
+                    "<button type=\"button\" class=\"ve-filter-chip{}\" role=\"tab\" aria-selected=\"{}\">{}</button>",
+                    if idx == 0 { " is-active" } else { "" },
+                    if idx == 0 { "true" } else { "false" },
+                    escape(item)
+                ));
+            }
+            out.push_str("</div>");
+            out
+        }
+        "card" => format!(
+            "<div class=\"ve-card\">{}<h3>{}</h3><p>{}</p>{}</div>",
+            if document::setting(node, "src").is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
+                    escape(&safe_url(document::setting(node, "src"))),
+                    escape(&text)
+                )
+            },
+            escape(&text),
+            escape(document::setting(node, "body")),
+            if document::setting(node, "label").is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<a class=\"ve-button\" href=\"{}\">{}</a>",
+                    escape(&safe_url(document::setting(node, "href"))),
+                    escape(document::setting(node, "label"))
+                )
+            }
+        ),
+        "app-bar" => format!(
+            "<header class=\"ve-app-bar\"><strong>{}</strong>{}</header>",
+            escape(if text.is_empty() { "App" } else { &text }),
+            if document::setting(node, "label").is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<a class=\"ve-app-bar-action\" href=\"{}\">{}</a>",
+                    escape(&safe_url(document::setting(node, "href"))),
+                    escape(document::setting(node, "label"))
+                )
+            }
+        ),
+        "bottom-nav" => {
+            let items = document::setting(node, "items");
+            let mut html = String::from("<nav class=\"ve-bottom-nav\" aria-label=\"App navigation\">");
+            let lines: Vec<&str> = if items.trim().is_empty() {
+                vec!["Home|/", "Explore|/explore", "Saved|/saved", "Profile|/profile"]
+            } else {
+                items.lines().collect()
+            };
+            for line in lines {
+                let (label, href) = line.split_once('|').unwrap_or((line, "#"));
+                let href = safe_url(href.trim());
+                let href = if href.is_empty() { "#".into() } else { href };
+                html.push_str(&format!(
+                    "<a href=\"{}\"><span>{}</span></a>",
+                    escape(&href),
+                    escape(label.trim())
+                ));
+            }
+            html.push_str("</nav>");
+            html
+        }
+        "input" => {
+            let label_html = if text.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"ve-input-label\">{}</span>", escape(&text))
+            };
+            let icon_name = document::setting(node, "icon");
+            let icon_html = if icon_name.is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"ve-input-icon\">{}</span>", crate::icons::svg(icon_name, 14))
+            };
+            let kbd = document::setting(node, "kbd");
+            let kbd_html = if kbd.is_empty() {
+                String::new()
+            } else {
+                format!("<kbd class=\"ve-input-kbd\">{}</kbd>", escape(kbd))
+            };
+            format!(
+                "<label class=\"ve-input-field\">{label_html}<span class=\"ve-input-wrap\">{icon_html}<input type=\"text\" placeholder=\"{}\">{kbd_html}</span></label>",
+                escape(document::setting(node, "body"))
+            )
+        }
+        "switch" => format!(
+            "<label class=\"ve-switch-field\"><span>{}</span><input type=\"checkbox\"></label>",
+            escape(if text.is_empty() { "Enable option" } else { &text })
+        ),
         "image-box" => format!(
             "<figure class=\"ve-box\">{}<figcaption><strong>{}</strong><p>{}</p></figcaption></figure>",
             widget_html(&clone_widget(node, "image"), ctx),
@@ -200,10 +412,24 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
             escape(&text)
         ),
         "progress" => {
-            let value = document::setting(node, "number").parse::<u8>().unwrap_or(0).min(100);
+            let right = document::setting(node, "label_right");
+            let head_html = if text.is_empty() && right.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<div class=\"ve-progress-head\"><span>{}</span><span>{}</span></div>",
+                    escape(&text),
+                    escape(right)
+                )
+            };
+            let sub = document::setting(node, "body");
+            let sub_html = if sub.is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"ve-progress-sub\">{}</span>", escape(sub))
+            };
             format!(
-                "<div class=\"ve-progress\"><span>{}</span><progress max=\"100\" value=\"{value}\">{value}%</progress></div>",
-                escape(&text)
+                "<div class=\"ve-progress\">{head_html}<div class=\"ve-progress-track\"><div class=\"ve-progress-fill\"></div></div>{sub_html}</div>"
             )
         }
         "testimonial" => format!(
@@ -288,23 +514,83 @@ fn widget_html(node: &Node, ctx: &RenderContext) -> String {
     }
 }
 
+fn inner_selector(node: &Node) -> Option<&'static str> {
+    if node.kind != "widget" {
+        return None;
+    }
+    match node.widget.as_str() {
+        "button" => Some(" .ve-button"),
+        "badge" => Some(" .ve-badge"),
+        "icon" => Some(" .ve-icon-box"),
+        _ => None,
+    }
+}
+
+fn emit_split_css(
+    selector: &str,
+    inner_suffix: Option<&str>,
+    widget: &str,
+    map: &BTreeMap<String, String>,
+    extra_outer: &str,
+    css: &mut String,
+) {
+    let (outer_map, inner_map) = style::split_widget_style(widget, map);
+    let mut outer_decl = style::declarations(&outer_map);
+    outer_decl.push_str(extra_outer);
+    if !outer_decl.is_empty() {
+        css.push_str(&format!("{selector}{{{outer_decl}}}"));
+    }
+    if let Some(suffix) = inner_suffix {
+        let inner_decl = style::declarations(&inner_map);
+        if !inner_decl.is_empty() {
+            css.push_str(&format!("{selector}{suffix}{{{inner_decl}}}"));
+        }
+    }
+}
+
 fn write_css(node: &Node, css: &mut String) {
     let selector = format!(".ve-{}", node.id);
-    let desktop = style::declarations(&node.style.desktop);
-    if !desktop.is_empty() {
-        css.push_str(&format!("{selector}{{{desktop}}}"));
+    let inner = inner_selector(node);
+    let motion_vars = node.motion.css_vars();
+    emit_split_css(&selector, inner, &node.widget, &node.style.desktop, &motion_vars, css);
+
+    let mut tablet_buf = String::new();
+    emit_split_css(&selector, inner, &node.widget, &node.style.tablet, "", &mut tablet_buf);
+    if !tablet_buf.is_empty() {
+        css.push_str(&format!("@media (max-width:1024px){{{tablet_buf}}}"));
     }
-    let tablet = style::declarations(&node.style.tablet);
-    if !tablet.is_empty() {
-        css.push_str(&format!(
-            "@media (max-width:1024px){{{selector}{{{tablet}}}}}"
-        ));
+    let mut mobile_buf = String::new();
+    emit_split_css(&selector, inner, &node.widget, &node.style.mobile, "", &mut mobile_buf);
+    if !mobile_buf.is_empty() {
+        css.push_str(&format!("@media (max-width:767px){{{mobile_buf}}}"));
     }
-    let mobile = style::declarations(&node.style.mobile);
-    if !mobile.is_empty() {
-        css.push_str(&format!(
-            "@media (max-width:767px){{{selector}{{{mobile}}}}}"
-        ));
+    emit_split_css(
+        &format!("{selector}:hover"),
+        inner,
+        &node.widget,
+        &node.states.hover,
+        "",
+        css,
+    );
+    emit_split_css(
+        &format!("{selector}:focus-within"),
+        inner,
+        &node.widget,
+        &node.states.focus,
+        "",
+        css,
+    );
+    emit_split_css(
+        &format!("{selector}:active"),
+        inner,
+        &node.widget,
+        &node.states.active,
+        "",
+        css,
+    );
+    let custom_kf = node.motion.custom_css_rule(&node.id);
+    if !custom_kf.is_empty() {
+        css.push_str(&custom_kf);
     }
     if node.kind == "column" {
         let width = document::setting(node, "width")
@@ -320,6 +606,77 @@ fn write_css(node: &Node, css: &mut String) {
             .min(400);
         css.push_str(&format!("{selector} .ve-spacer{{height:{size}px}}"));
     }
+    match node.widget.as_str() {
+        "progress" => {
+            let value = document::setting(node, "number")
+                .parse::<u8>()
+                .unwrap_or(0)
+                .min(100);
+            let fill = safe_color_or(
+                document::setting(node, "fill_color"),
+                "var(--rusto-primary, #3e4fd4)",
+            );
+            let track = safe_color_or(document::setting(node, "track_color"), "#e1e3ee");
+            css.push_str(&format!(
+                "{selector} .ve-progress-track{{background:{track}}}{selector} .ve-progress-fill{{width:{value}%;background:{fill}}}"
+            ));
+        }
+        "sparkline" => {
+            let raw_vals = document::setting(node, "items");
+            let vals: Vec<u16> = if raw_vals.trim().is_empty() {
+                vec![4, 6, 3, 10, 5, 8, 4, 12, 6, 14]
+            } else {
+                raw_vals
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter_map(|s| s.trim().parse::<u16>().ok())
+                    .take(24)
+                    .collect()
+            };
+            let accent = safe_color_or(document::setting(node, "accent"), "#3e4fd4");
+            let max_v = vals.iter().copied().max().unwrap_or(14).max(1);
+            for (idx, v) in vals.into_iter().enumerate() {
+                let h = ((v as f32 / max_v as f32) * 16.0).round().clamp(3.0, 18.0) as u16;
+                let bg = if v * 10 >= max_v * 6 {
+                    accent.as_str()
+                } else {
+                    "#e4e6ee"
+                };
+                css.push_str(&format!(
+                    "{selector} .ve-spark-bar:nth-child({}){{height:{h}px;background:{bg}}}",
+                    idx + 1
+                ));
+            }
+        }
+        "timeline" => {
+            let raw = document::setting(node, "items");
+            let lines: Vec<&str> = if raw.trim().is_empty() {
+                vec![
+                    "#10b981|9:02 AM|Co-founder ran 3 times via MCP",
+                    "#3e4fd4|10:40 AM|Rohan persona set · 15 skills attached",
+                ]
+            } else {
+                raw.lines().filter(|l| !l.trim().is_empty()).collect()
+            };
+            for (idx, line) in lines.into_iter().enumerate() {
+                let dot = match line.split('|').collect::<Vec<_>>().as_slice() {
+                    [c, _, _, ..] => safe_color_or(c.trim(), "#3e4fd4"),
+                    _ => "#3e4fd4".to_string(),
+                };
+                css.push_str(&format!(
+                    "{selector} .ve-tl-item:nth-child({}) .ve-tl-dot{{background:{dot}}}",
+                    idx + 1
+                ));
+            }
+        }
+        "avatar" => {
+            let bg = safe_color_or(document::setting(node, "bg"), "#eef0fc");
+            let fg = safe_color_or(document::setting(node, "color"), "#3e4fd4");
+            css.push_str(&format!(
+                "{selector} .ve-avatar-circle{{background:{bg};color:{fg}}}"
+            ));
+        }
+        _ => {}
+    }
 }
 
 fn hide_class(node: &Node) -> String {
@@ -334,15 +691,6 @@ fn hide_class(node: &Node) -> String {
         class.push_str(" ve-hide-mobile");
     }
     class
-}
-
-fn motion_class(motion: &str) -> &'static str {
-    match motion {
-        "fade" => "ve-motion-fade",
-        "slide" => "ve-motion-slide",
-        "zoom" => "ve-motion-zoom",
-        _ => "",
-    }
 }
 
 fn dynamic(node: &Node, key: &str, ctx: &RenderContext) -> String {
@@ -599,6 +947,13 @@ fn rich(text: &str) -> String {
 
 pub fn safe_url(raw: &str) -> String {
     let value = raw.trim();
+    if value.starts_with('#') {
+        return value
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '#' | '-' | '_'))
+            .take(80)
+            .collect();
+    }
     if value.starts_with('/') && !value.starts_with("//") {
         return value
             .chars()
@@ -615,6 +970,15 @@ pub fn safe_url(raw: &str) -> String {
             .collect();
     }
     String::new()
+}
+
+fn safe_color_or(raw: &str, fallback: &str) -> String {
+    let v = raw.trim();
+    if !v.is_empty() && style::allowed_value("color", v) {
+        v.to_string()
+    } else {
+        fallback.to_string()
+    }
 }
 
 fn safe_id(raw: &str) -> String {

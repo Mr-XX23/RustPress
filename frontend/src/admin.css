@@ -463,7 +463,11 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
     flex-shrink: 0;
     inline-size: 1rem;
     block-size: 1rem;
-    fill: currentColor;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .admin-nav a svg {
@@ -1728,7 +1732,11 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
   .create-icon svg {
     inline-size: 1.1rem;
     block-size: 1.1rem;
-    fill: var(--brand);
+    fill: none;
+    stroke: var(--brand);
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .recent-list li {

@@ -85,3 +85,83 @@ document.querySelectorAll("dialog.ve-popup").forEach((dialog) => {
     }
   }
 });
+
+document.querySelectorAll("[data-filter-chips]").forEach((group) => {
+  const buttons = [...group.querySelectorAll(".ve-filter-chip")];
+  const widget = group.closest(".ve-widget");
+  const targetList = widget?.nextElementSibling?.classList.contains("ve-container")
+    ? widget.nextElementSibling
+    : null;
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const wanted = (btn.textContent || "").trim().toLowerCase();
+      buttons.forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("is-active", active);
+        other.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      if (targetList) {
+        [...targetList.children].forEach((card) => {
+          if (wanted === "all" || wanted === "") {
+            card.hidden = false;
+            return;
+          }
+          const badges = [...card.querySelectorAll(".ve-badge")].map((b) =>
+            (b.textContent || "").trim().toLowerCase(),
+          );
+          card.hidden = !badges.some((b) => b === wanted);
+        });
+      }
+    });
+  });
+});
+
+// Rusto Scroll-Reveal & Parallax Runtime
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const scrollNodes = [...document.querySelectorAll("[data-ru-scroll]")];
+if (scrollNodes.length > 0) {
+  if (reduceMotion || typeof IntersectionObserver === "undefined") {
+    scrollNodes.forEach((el) => el.classList.add("ru-in-view"));
+  } else {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("ru-in-view");
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12 },
+    );
+    scrollNodes.forEach((el) => io.observe(el));
+  }
+}
+
+const parallaxNodes = [...document.querySelectorAll("[data-ru-parallax]")];
+if (parallaxNodes.length > 0 && !reduceMotion) {
+  let ticking = false;
+  const updateParallax = () => {
+    ticking = false;
+    const vh = window.innerHeight || 800;
+    parallaxNodes.forEach((el) => {
+      const speed = Number(el.getAttribute("data-ru-parallax") || "0");
+      if (!Number.isFinite(speed) || speed === 0) return;
+      const rect = el.getBoundingClientRect();
+      const progress = (rect.top + rect.height / 2 - vh / 2) / vh;
+      const offset = Math.round(progress * speed * 2);
+      el.style.transform = `translate3d(0, ${offset}px, 0)`;
+    });
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(updateParallax);
+      }
+    },
+    { passive: true },
+  );
+  updateParallax();
+}

@@ -1,14 +1,14 @@
 {% extends "admin_base.html" %}
-{% block title %}Visual editor{% endblock %}
+{% block title %}Rusto Builder{% endblock %}
 {% block content %}
   <div class="page-head">
     <div>
-      <h1>Visual editor</h1>
-      <p class="muted">Templates, theme locations, popups, and form entries. Enable the plugin on the Plugins screen first.</p>
+      <h1>Rusto Visual Builder</h1>
+      <p class="muted">Web &amp; Mobile visual studio, starter kits, theme builder locations, popups, and form entries.</p>
     </div>
   </div>
   {% if !enabled %}
-  <p class="alert" role="status">The Visual Editor plugin is disabled. Markdown remains the public body.</p>
+  <p class="alert" role="status">The Rusto Visual Builder plugin is disabled. Enable <code>visual-editor</code> on the <a href="/admin/plugins">Plugins</a> screen first. Markdown remains the public body.</p>
   {% endif %}
   <section class="panel">
     <h2>Starter templates</h2>

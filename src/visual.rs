@@ -64,6 +64,11 @@ pub async fn render_post(pool: &Pool, post: &Post) -> Result<Option<Rendered>, A
     Ok(Some(render(&document, &ctx)))
 }
 
+pub async fn export_html(pool: &Pool, post: &Post, doc: &Document) -> Result<String, AppError> {
+    let ctx = context_for(pool, post).await?;
+    Ok(rustpress_visual_editor::export_html(doc, &ctx, &post.title))
+}
+
 pub async fn decorate(pool: &Pool, html: String, post: Option<&Post>) -> Result<String, AppError> {
     if !enabled(pool).await? {
         return Ok(html);
@@ -212,12 +217,20 @@ pub async fn context_for(pool: &Pool, post: &Post) -> Result<RenderContext, AppE
     })
 }
 
-async fn load_globals(pool: &Pool) -> Result<BTreeMap<String, Document>, AppError> {
-    let rows = sqlx::query_as::<_, (i64, String)>(
-        "SELECT id, document FROM visual_templates WHERE kind = 'widget'",
+pub async fn list_templates_full(
+    pool: &Pool,
+) -> Result<Vec<(i64, String, String, String)>, AppError> {
+    Ok(sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT id, name, kind, document FROM visual_templates ORDER BY id DESC",
     )
     .fetch_all(pool)
-    .await?;
+    .await?)
+}
+
+async fn load_globals(pool: &Pool) -> Result<BTreeMap<String, Document>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, String)>("SELECT id, document FROM visual_templates")
+        .fetch_all(pool)
+        .await?;
     let mut globals = BTreeMap::new();
     for (id, raw) in rows {
         if let Ok(document) = parse(&raw) {
@@ -357,7 +370,15 @@ pub async fn save_template(
     }
     if !matches!(
         kind,
-        "page" | "section" | "popup" | "header" | "footer" | "single" | "archive" | "widget"
+        "page"
+            | "section"
+            | "mobile"
+            | "popup"
+            | "header"
+            | "footer"
+            | "single"
+            | "archive"
+            | "widget"
     ) {
         return Err(AppError::Invalid("Choose a template kind.".into()));
     }

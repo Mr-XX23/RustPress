@@ -1,5 +1,5 @@
 use askama::Template;
-use axum::extract::{Form, Path, State};
+use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
@@ -21,6 +21,9 @@ struct EditorTemplate {
     back_href: String,
     preview_href: String,
     widgets: String,
+    icons_json: String,
+    starters_json: String,
+    saved_templates_json: String,
 }
 
 #[derive(Template)]
@@ -55,6 +58,22 @@ pub struct CsrfForm {
 }
 
 #[derive(Deserialize)]
+pub struct ExportQuery {
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    download: String,
+}
+
+#[derive(Deserialize)]
+pub struct ExportLiveBody {
+    csrf_token: String,
+    #[serde(default)]
+    format: String,
+    document: serde_json::Value,
+}
+
+#[derive(Deserialize)]
 pub struct AssignForm {
     csrf_token: String,
     location: String,
@@ -75,6 +94,36 @@ pub async fn editor(
             post.post_type, post.id
         )));
     }
+    let starters: Vec<serde_json::Value> = rustpress_visual_editor::starter_templates()
+        .into_iter()
+        .filter_map(|(name, kind, raw)| {
+            let doc: serde_json::Value = serde_json::from_str(raw).ok()?;
+            Some(serde_json::json!({
+                "name": name,
+                "kind": kind,
+                "document": doc,
+            }))
+        })
+        .collect();
+    let starters_json = serde_json::to_string(&starters)
+        .unwrap_or_else(|_| "[]".into())
+        .replace('<', "\\u003c");
+    let saved_templates: Vec<serde_json::Value> = visual::list_templates_full(&state.pool)
+        .await?
+        .into_iter()
+        .filter_map(|(tid, name, kind, raw)| {
+            let doc: serde_json::Value = serde_json::from_str(&raw).ok()?;
+            Some(serde_json::json!({
+                "id": tid,
+                "name": name,
+                "kind": kind,
+                "document": doc,
+            }))
+        })
+        .collect();
+    let saved_templates_json = serde_json::to_string(&saved_templates)
+        .unwrap_or_else(|_| "[]".into())
+        .replace('<', "\\u003c");
     let html = EditorTemplate {
         title: post.title,
         post_id: post.id,
@@ -82,6 +131,9 @@ pub async fn editor(
         back_href: format!("/admin/{}s/{}", post.post_type, post.id),
         preview_href: format!("/admin/visual/{}/preview", post.id),
         widgets: rustpress_visual_editor::catalog_json(),
+        icons_json: rustpress_visual_editor::icon_catalog_json().replace('<', "\\u003c"),
+        starters_json,
+        saved_templates_json,
     }
     .render()
     .map_err(|e| AppError::Template(e.to_string()))?;
@@ -116,7 +168,90 @@ pub async fn save_document(
     }
     let raw = body.document.to_string();
     visual::save_document(&state.pool, post.id, &raw).await?;
+    crate::activity::record(
+        &state.pool,
+        &session.user.login,
+        "rusto.save",
+        &format!(
+            "Saved Rusto visual document for #{} ({})",
+            post.id, post.title
+        ),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn export_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Query(query): Query<ExportQuery>,
+) -> Result<Response, AppError> {
+    let Some((_, post)) = editable(&state, &headers, id).await? else {
+        return Ok(see_other("/admin/login"));
+    };
+    let doc = visual::load_document(&state.pool, post.id)
+        .await?
+        .unwrap_or_else(rustpress_visual_editor::empty);
+    render_export(&state, &post, &doc, &query.format, query.download == "1").await
+}
+
+pub async fn export_live(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    axum::Json(body): axum::Json<ExportLiveBody>,
+) -> Result<Response, AppError> {
+    let Some((session, post)) = editable(&state, &headers, id).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !csrf_ok(&body.csrf_token, &session.csrf_token) {
+        return Ok(forbidden());
+    }
+    let doc =
+        rustpress_visual_editor::parse(&body.document.to_string()).map_err(AppError::Invalid)?;
+    render_export(&state, &post, &doc, &body.format, false).await
+}
+
+async fn render_export(
+    state: &AppState,
+    post: &content::Post,
+    doc: &rustpress_visual_editor::Document,
+    format: &str,
+    download: bool,
+) -> Result<Response, AppError> {
+    let slug = if post.slug.is_empty() {
+        format!("screen-{}", post.id)
+    } else {
+        post.slug.clone()
+    };
+    let (content_type, ext, body) = match format {
+        "react-native" | "rn" | "tsx" => (
+            "text/plain; charset=utf-8",
+            "tsx",
+            rustpress_visual_editor::export_react_native(doc, &post.title),
+        ),
+        "json" => (
+            "application/json; charset=utf-8",
+            "json",
+            serde_json::to_string_pretty(doc).map_err(|e| AppError::Template(e.to_string()))?,
+        ),
+        _ => (
+            "text/html; charset=utf-8",
+            "html",
+            visual::export_html(&state.pool, post, doc).await?,
+        ),
+    };
+    let mut response = ([(header::CONTENT_TYPE, content_type)], body).into_response();
+    if download {
+        let disp = format!("attachment; filename=\"{slug}.{ext}\"");
+        if let Ok(val) = disp.parse() {
+            response
+                .headers_mut()
+                .insert(header::CONTENT_DISPOSITION, val);
+        }
+    }
+    Ok(response)
 }
 
 pub async fn preview(
@@ -131,8 +266,10 @@ pub async fn preview(
         .await?
         .unwrap_or_default();
     let html = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Preview</title><link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"/admin/visual/{}/preview.css\"></head><body>{}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
-        post.id, rendered.html
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Preview · {}</title><link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"/admin/visual/{}/preview.css\"></head><body>{}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
+        rustpress_visual_editor::escape(&post.title),
+        post.id,
+        rendered.html
     );
     Ok(Html(html).into_response())
 }
@@ -209,6 +346,32 @@ pub async fn library(
         return Ok(forbidden());
     }
     library_html(&state, &session).await
+}
+
+pub async fn list_templates_json(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let Some(session) = current_session(&state, &headers).await? else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    if !users::can_write_posts(&session.user) {
+        return Ok(forbidden());
+    }
+    let items: Vec<serde_json::Value> = visual::list_templates_full(&state.pool)
+        .await?
+        .into_iter()
+        .filter_map(|(tid, name, kind, raw)| {
+            let doc: serde_json::Value = serde_json::from_str(&raw).ok()?;
+            Some(serde_json::json!({
+                "id": tid,
+                "name": name,
+                "kind": kind,
+                "document": doc,
+            }))
+        })
+        .collect();
+    Ok(axum::Json(items).into_response())
 }
 
 pub async fn save_template(

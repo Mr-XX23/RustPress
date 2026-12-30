@@ -8,6 +8,12 @@ pub const WIDGETS: &[(&str, &str)] = &[
     ("spacer", "Spacer"),
     ("maps", "Google Maps"),
     ("icon", "Icon"),
+    ("badge", "Badge"),
+    ("card", "Card"),
+    ("sparkline", "Sparkline Chart"),
+    ("timeline", "Activity Timeline"),
+    ("avatar", "Avatar Row"),
+    ("filter-chips", "Filter Chips"),
     ("image-box", "Image box"),
     ("icon-box", "Icon box"),
     ("icon-list", "Icon list"),
@@ -39,6 +45,12 @@ pub const WIDGETS: &[(&str, &str)] = &[
     ("countdown", "Countdown"),
     ("share", "Share buttons"),
     ("blockquote", "Blockquote"),
+    // Mobile App UI kit widgets (work on Web AND export cleanly to React Native)
+    ("app-bar", "App Bar"),
+    ("bottom-nav", "Bottom Tab Bar"),
+    ("input", "Text Input"),
+    ("switch", "Toggle Switch"),
+    // Dynamic CMS widgets
     ("nav-menu", "Navigation menu"),
     ("search", "Search"),
     ("categories", "Categories"),
@@ -59,6 +71,20 @@ pub const WIDGETS: &[(&str, &str)] = &[
     ("post-comments", "Post comments"),
 ];
 
+pub fn category_of(id: &str) -> &'static str {
+    match id {
+        "heading" | "text" | "button" | "image" | "video" | "icon" | "badge" | "divider"
+        | "spacer" | "html" => "basic",
+        "app-bar" | "bottom-nav" | "card" | "input" | "switch" => "mobile",
+        "sparkline" | "timeline" | "avatar" | "filter-chips" => "pro",
+        "nav-menu" | "search" | "categories" | "pages" | "tag-cloud" | "archives" | "rss"
+        | "sidebar" | "site-title" | "site-logo" | "page-title" | "post-title"
+        | "post-content" | "post-excerpt" | "featured-image" | "author-box" | "post-nav"
+        | "post-comments" | "posts" | "portfolio" => "cms",
+        _ => "pro",
+    }
+}
+
 pub fn known(name: &str) -> bool {
     WIDGETS.iter().any(|(id, _)| *id == name)
 }
@@ -66,7 +92,13 @@ pub fn known(name: &str) -> bool {
 pub fn catalog_json() -> String {
     let items: Vec<serde_json::Value> = WIDGETS
         .iter()
-        .map(|(id, label)| serde_json::json!({ "id": id, "label": label }))
+        .map(|(id, label)| {
+            serde_json::json!({
+                "id": id,
+                "label": label,
+                "category": category_of(id),
+            })
+        })
         .collect();
     serde_json::to_string(&items).unwrap_or_else(|_| "[]".into())
 }

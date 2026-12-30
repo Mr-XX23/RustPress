@@ -771,6 +771,43 @@ async fn render_single(
     } else {
         crate::visual::render_post(&state.pool, &post).await?
     };
+    if let Some(rendered) = &visual_rendered
+        && rendered.layout == "canvas"
+    {
+        let site_title = settings::load(&state.pool).await?.title;
+        let filtered_title =
+            crate::plugins::apply_filter(&state.pool, &state.data_dir, "filter_title", &post.title)
+                .await?;
+        let css_href = if preview {
+            format!("/admin/visual/{}/preview.css", post.id)
+        } else {
+            format!("/visual/posts/{}/css", post.id)
+        };
+        let mut html = format!(
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} · {}</title><link rel=\"preload\" href=\"/static/fonts/plus-jakarta.ttf\" as=\"font\" type=\"font/ttf\" crossorigin><link rel=\"stylesheet\" href=\"/static/visual-editor.css\"><link rel=\"stylesheet\" href=\"{css_href}\"></head><body class=\"ve-canvas-page\">{}<script src=\"/static/visual-editor.js\" defer></script></body></html>",
+            rustpress_visual_editor::escape(&filtered_title),
+            rustpress_visual_editor::escape(&site_title),
+            rendered.html
+        );
+        if preview {
+            html = insert_preview_banner(html);
+        }
+        let mut response = if preview || post.password_protected() {
+            let mut resp = Html(html).into_response();
+            resp.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            resp
+        } else {
+            cached_html(headers, html)
+        };
+        if preview {
+            response.headers_mut().insert(
+                header::HeaderName::from_static("x-robots-tag"),
+                HeaderValue::from_static("noindex, nofollow"),
+            );
+        }
+        return Ok(response);
+    }
     let canonical_url = absolute(&state.public_url, &view_path);
     let meta_description = if locked || visual_rendered.is_some() {
         String::new()

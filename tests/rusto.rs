@@ -1,0 +1,426 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use rustpress::config::Config;
+use rustpress::{build_state, plugins, router};
+use tower::ServiceExt;
+
+async fn body_string(response: axum::http::Response<Body>) -> String {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+fn cookie_from(response: &axum::http::Response<Body>) -> String {
+    response
+        .headers()
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn rusto_studio_motion_states_and_react_native_export() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("rustpress-rusto-{nanos}"));
+    let state = build_state(Config::for_test(dir.clone())).await.unwrap();
+    let pool = state.pool.clone();
+    let app = router(state);
+
+    app.clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/setup")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "login=admin&email=admin@example.com&password=password1",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/login")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("login=admin&password=password1"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cookie = cookie_from(&login);
+    let admin = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let admin_html = body_string(admin).await;
+    let csrf = admin_html
+        .split("name=\"csrf_token\" value=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+
+    plugins::set_enabled(&pool, "visual-editor", true)
+        .await
+        .unwrap();
+
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/pages")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&title=Wallet+App&slug=wallet-app&body_markdown=Fallback&status=published"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::SEE_OTHER);
+    let post_id: i64 = sqlx::query_scalar("SELECT id FROM posts WHERE slug = 'wallet-app'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    // Open Rusto Studio page
+    let studio = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/admin/visual/{post_id}"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(studio.status(), StatusCode::OK);
+    let studio_html = body_string(studio).await;
+    assert!(studio_html.contains("id=\"rusto-root\""));
+    assert!(studio_html.contains("Mobile App Shell"));
+    assert!(studio_html.contains("bottom-nav"));
+
+    // Save a Mobile + Motion + State Rusto document
+    let doc = serde_json::json!({
+        "version": 1,
+        "mode": "mobile",
+        "tokens": { "primary": "#3b6cf4", "surface": "#ffffff", "ink": "#0f172a" },
+        "elements": [
+            {
+                "id": "bar1",
+                "name": "Top Bar",
+                "kind": "widget",
+                "widget": "app-bar",
+                "settings": { "text": "Rusto Pay", "label": "Profile" }
+            },
+            {
+                "id": "grid1",
+                "name": "Cards Grid",
+                "kind": "container",
+                "style": {
+                    "desktop": {
+                        "display": "grid",
+                        "grid_template_columns": "repeat(2, minmax(0, 1fr))",
+                        "gap": "16px",
+                        "padding": "16px"
+                    },
+                    "mobile": { "grid_template_columns": "1fr" }
+                },
+                "states": {
+                    "hover": { "box_shadow": "0 12px 28px rgba(15, 23, 42, 0.16)" }
+                },
+                "motion": {
+                    "preset": "fade-up",
+                    "trigger": "scroll",
+                    "duration_ms": 600,
+                    "easing": "spring",
+                    "hover_effect": "lift"
+                },
+                "children": [
+                    {
+                        "id": "card1",
+                        "kind": "widget",
+                        "widget": "card",
+                        "settings": { "text": "$4,200.00", "body": "Checking balance", "label": "Send", "href": "/send" }
+                    },
+                    {
+                        "id": "sw1",
+                        "kind": "widget",
+                        "widget": "switch",
+                        "settings": { "text": "Instant Alerts" }
+                    }
+                ]
+            },
+            {
+                "id": "bnav1",
+                "kind": "widget",
+                "widget": "bottom-nav",
+                "settings": { "items": "Home|/\nCards|/cards\nProfile|/profile" }
+            }
+        ]
+    });
+
+    let save = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save.status(), StatusCode::NO_CONTENT);
+
+    // Public HTML + scoped CSS
+    let public = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wallet-app")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(public.status(), StatusCode::OK);
+    let pub_html = body_string(public).await;
+    assert!(pub_html.contains("Rusto Pay"));
+    assert!(pub_html.contains("ve-motion-fade-up ru-scroll-reveal ru-hover-lift"));
+    assert!(pub_html.contains("data-ru-scroll=\"1\""));
+    assert!(pub_html.contains("ve-bottom-nav"));
+
+    let css = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/visual/posts/{post_id}/css"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(css.status(), StatusCode::OK);
+    let css_text = body_string(css).await;
+    assert!(css_text.contains("--rusto-primary:#3b6cf4"));
+    assert!(css_text.contains("display:grid;"));
+    assert!(css_text.contains(".ve-grid1:hover{"));
+    assert!(css_text.contains("--ru-dur:600ms;"));
+
+    // React Native TSX export (GET + POST live)
+    let rn = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/admin/visual/{post_id}/export?format=react-native&download=1"
+                ))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rn.status(), StatusCode::OK);
+    assert!(
+        rn.headers()
+            .get(header::CONTENT_DISPOSITION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("wallet-app.tsx")
+    );
+    let rn_code = body_string(rn).await;
+    assert!(rn_code.contains("export default function WalletAppScreen()"));
+    assert!(rn_code.contains("function MotionBox("));
+    assert!(rn_code.contains("StyleSheet.create({"));
+    assert!(rn_code.contains("Rusto Pay"));
+    assert!(rn_code.contains("Instant Alerts"));
+    assert!(rn_code.contains("bottomNav"));
+
+    // Standalone HTML export
+    let html_exp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/admin/visual/{post_id}/export?format=html"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(html_exp.status(), StatusCode::OK);
+    let html_code = body_string(html_exp).await;
+    assert!(html_code.contains("<!DOCTYPE html>"));
+    assert!(html_code.contains("ve-motion-fade-up"));
+
+    // Activity Log recorded rusto.save
+    let act = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/activity")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(body_string(act).await.contains("rusto.save"));
+
+    // Save a reusable kit and verify GET /admin/visual/templates returns it + custom keyframe export
+    let tpl_save = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/visual/templates")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({
+                        "csrf_token": csrf,
+                        "name": "Reusable Banner",
+                        "kind": "mobile",
+                        "document": {
+                            "version": 1,
+                            "elements": [{
+                                "id": "kf1",
+                                "kind": "widget",
+                                "widget": "heading",
+                                "settings": { "text": "Global Promo", "tag": "h2" },
+                                "motion": {
+                                    "preset": "custom",
+                                    "duration_ms": 750,
+                                    "custom": { "from_opacity": 0.0, "to_opacity": 1.0, "from_y": 24, "to_y": 0, "from_scale": 0.9, "to_scale": 1.0 }
+                                }
+                            }]
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tpl_save.status(), StatusCode::NO_CONTENT);
+
+    let tpls = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin/visual/templates")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tpls.status(), StatusCode::OK);
+    assert!(body_string(tpls).await.contains("Reusable Banner"));
+
+    // Blank canvas + Lucide icons + CSP-safe SaaS dashboard widgets (zero inline style attributes)
+    let saas_doc = serde_json::json!({
+        "version": 1,
+        "mode": "web",
+        "layout": "canvas",
+        "elements": [
+            { "id": "ic1", "kind": "widget", "widget": "icon", "settings": { "icon": "brain", "size": "20" } },
+            { "id": "pr1", "kind": "widget", "widget": "progress", "settings": { "text": "Credits", "label_right": "128 of 500", "number": "26", "fill_color": "#ffffff", "track_color": "rgba(255,255,255,0.22)" } },
+            { "id": "sp1", "kind": "widget", "widget": "sparkline", "settings": { "items": "3,4,8,9", "accent": "#10b981", "label": "3 runs" } },
+            { "id": "tl1", "kind": "widget", "widget": "timeline", "settings": { "items": "#10b981|9:02 AM|Ran via MCP" } },
+            { "id": "av1", "kind": "widget", "widget": "avatar", "settings": { "initials": "S", "text": "user@example.com", "body": "via MyGentic" } },
+            { "id": "fc1", "kind": "widget", "widget": "filter-chips", "settings": { "items": "All, Published, Draft" } },
+            { "id": "bt1", "kind": "widget", "widget": "button", "settings": { "text": "Upgrade", "variant": "white", "icon": "plus", "href": "#upgrade" } }
+        ]
+    });
+    let save_saas = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/visual/{post_id}/document"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(
+                    serde_json::json!({ "csrf_token": csrf, "document": saas_doc }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_saas.status(), StatusCode::NO_CONTENT);
+
+    let canvas_page = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wallet-app")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(canvas_page.status(), StatusCode::OK);
+    let canvas_html = body_string(canvas_page).await;
+    assert!(canvas_html.contains("class=\"ve-canvas-page\""));
+    assert!(canvas_html.contains("class=\"ve-lucide\""));
+    assert!(canvas_html.contains("ve-btn-white"));
+    assert!(canvas_html.contains("href=\"#upgrade\""));
+    assert!(
+        !canvas_html.contains("style=\""),
+        "strict CSP forbids inline style attributes"
+    );
+
+    let canvas_css = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/visual/posts/{post_id}/css"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let canvas_css_text = body_string(canvas_css).await;
+    assert!(canvas_css_text.contains(".ve-pr1 .ve-progress-fill{width:26%;background:#ffffff}"));
+    assert!(canvas_css_text.contains(".ve-sp1 .ve-spark-bar:nth-child(4){"));
+    assert!(
+        canvas_css_text.contains(".ve-tl1 .ve-tl-item:nth-child(1) .ve-tl-dot{background:#10b981}")
+    );
+    assert!(canvas_css_text.contains(".ve-av1 .ve-avatar-circle{"));
+
+    let _ = std::fs::remove_dir_all(dir);
+}

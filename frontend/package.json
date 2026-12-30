@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "vite build && vite build --config vite.rusto.config.js",
+    "build:admin": "vite build",
+    "build:rusto": "vite build --config vite.rusto.config.js"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.1",
