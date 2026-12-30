@@ -853,6 +853,13 @@ dialog.ve-dialog[open] {
   flex: 0 0 calc((100% - 40px) / 3);
   min-width: 0;
   scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+}
+.ve-carousel-slide > .ve-container {
+  flex: 1;
+  height: 100%;
+  justify-content: space-between;
 }
 .ve-car-cols-1 .ve-carousel-slide { flex: 0 0 100%; }
 .ve-car-cols-2 .ve-carousel-slide { flex: 0 0 calc((100% - 20px) / 2); }
