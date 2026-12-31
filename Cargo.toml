@@ -23,7 +23,7 @@ tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "f
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
-totp-rs = { version = "5.7.0", default-features = false, features = ["gen_secret", "otpauth"] }
+totp-rs = { version = "6.0.0", default-features = false, features = ["gen_secret", "otpauth"] }
 wasmtime = { version = "29.0.0", default-features = false, features = ["runtime", "cranelift"] }
 minijinja = { version = "3.1.0", features = ["serde"] }
 rustpress-visual-editor = { path = "plugins/visual-editor" }
@@ -36,4 +36,4 @@ sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "postgres", "
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5.3", features = ["util"] }
 wat = "1.243.0"
-totp-rs = { version = "5.7.0", default-features = false, features = ["gen_secret", "otpauth"] }
+totp-rs = { version = "6.0.0", default-features = false, features = ["gen_secret", "otpauth"] }
