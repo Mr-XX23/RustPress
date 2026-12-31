@@ -104,14 +104,15 @@ document.querySelectorAll("[data-password-toggle]").forEach((button) => {
   });
 });
 
-function markdownArea() {
-  const area = document.getElementById("body_markdown");
+function markdownArea(button) {
+  const targetId = button?.getAttribute("data-md-target") || "body_markdown";
+  const area = document.getElementById(targetId);
   return area instanceof HTMLTextAreaElement ? area : null;
 }
 
 document.querySelectorAll("[data-md-wrap]").forEach((button) => {
   button.addEventListener("click", () => {
-    const area = markdownArea();
+    const area = markdownArea(button);
     if (!area) {
       return;
     }
@@ -127,7 +128,7 @@ document.querySelectorAll("[data-md-wrap]").forEach((button) => {
 
 document.querySelectorAll("[data-md-prefix]").forEach((button) => {
   button.addEventListener("click", () => {
-    const area = markdownArea();
+    const area = markdownArea(button);
     if (!area) {
       return;
     }
@@ -413,4 +414,313 @@ if (seoPanel) {
     el?.addEventListener("input", syncSeoPreview);
   });
   syncSeoPreview();
+}
+
+// =========================================================================
+// Modern Admin Modals, Confirmation Dialog, Bulk Selection & Row Action Menus
+// =========================================================================
+
+// Light-dismiss fallback when <dialog closedby="any"> is unsupported
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog[closedby="any"]').forEach((dlg) => {
+    let pressedOutside = false;
+    dlg.addEventListener("pointerdown", (e) => {
+      pressedOutside = outside(e, dlg);
+    });
+    dlg.addEventListener("pointerup", (e) => {
+      if (pressedOutside && outside(e, dlg)) dlg.close();
+    });
+  });
+}
+
+// Close buttons inside any admin <dialog>
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-close-modal]") : null;
+  if (!btn) return;
+  const dlg = btn.closest("dialog");
+  if (dlg instanceof HTMLDialogElement && dlg.open) dlg.close();
+});
+
+// New Post Modal (delegated so both Dashboard React & Askama triggers work)
+const newPostModal = document.getElementById("new-post-modal");
+if (newPostModal instanceof HTMLDialogElement) {
+  document.addEventListener("click", (e) => {
+    const trigger =
+      e.target instanceof Element ? e.target.closest("[data-open-new-post-modal]") : null;
+    if (!trigger) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    if (!newPostModal.open) {
+      newPostModal.showModal();
+      const titleInput = document.getElementById("modal-post-title");
+      if (titleInput instanceof HTMLInputElement) titleInput.focus();
+    }
+  });
+}
+
+// Shared Destructive Confirmation Dialog
+const confirmDialog = document.getElementById("admin-confirm-dialog");
+const confirmTitle = document.getElementById("admin-confirm-title");
+const confirmMsg = document.getElementById("admin-confirm-message");
+const confirmOkBtn = confirmDialog?.querySelector("[data-confirm-ok]");
+const confirmCancelBtn = confirmDialog?.querySelector("[data-confirm-cancel]");
+let pendingConfirmAction = null;
+
+function openConfirm({ title = "Confirm permanent delete", message, okLabel = "Delete permanently", onConfirm }) {
+  if (!(confirmDialog instanceof HTMLDialogElement)) {
+    if (window.confirm(message)) onConfirm();
+    return;
+  }
+  if (confirmTitle) confirmTitle.textContent = title;
+  if (confirmMsg) confirmMsg.textContent = message;
+  if (confirmOkBtn) confirmOkBtn.textContent = okLabel;
+  pendingConfirmAction = onConfirm;
+  if (!confirmDialog.open) confirmDialog.showModal();
+  if (confirmCancelBtn instanceof HTMLElement) confirmCancelBtn.focus();
+}
+
+confirmCancelBtn?.addEventListener("click", () => {
+  pendingConfirmAction = null;
+  if (confirmDialog instanceof HTMLDialogElement) confirmDialog.close();
+});
+
+confirmOkBtn?.addEventListener("click", () => {
+  const fn = pendingConfirmAction;
+  pendingConfirmAction = null;
+  if (confirmDialog instanceof HTMLDialogElement) confirmDialog.close();
+  fn?.();
+});
+
+confirmDialog?.addEventListener("close", () => {
+  pendingConfirmAction = null;
+});
+
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const msg = form.getAttribute("data-confirm-form");
+  if (!msg || form.dataset.confirmed === "1") return;
+  e.preventDefault();
+  const pop = form.closest("[popover]");
+  if (pop instanceof HTMLElement && typeof pop.hidePopover === "function") {
+    try {
+      pop.hidePopover();
+    } catch {
+      // ignore if already hidden
+    }
+  }
+  openConfirm({
+    title: "Confirm delete",
+    message: msg,
+    okLabel: "Delete",
+    onConfirm: () => {
+      form.dataset.confirmed = "1";
+      form.submit();
+    },
+  });
+});
+
+// Contextual Bulk Selection Bar + Select All + Edge-case Handling
+const bulkForm = document.querySelector("[data-bulk-bar]");
+if (bulkForm instanceof HTMLFormElement) {
+  const selectAll = document.querySelector("[data-select-all]");
+  const rowBoxes = [...document.querySelectorAll("[data-row-checkbox]")];
+  const countEl = bulkForm.querySelector("[data-bulk-count]");
+  const clearBtn = bulkForm.querySelector("[data-bulk-clear]");
+  const deleteBtn = bulkForm.querySelector("[data-bulk-delete]");
+  const actionInput = bulkForm.querySelector("[data-bulk-action-input]");
+  const noun = bulkForm.getAttribute("data-bulk-noun") || "items";
+
+  const selectedBoxes = () => rowBoxes.filter((cb) => cb instanceof HTMLInputElement && cb.checked);
+
+  const syncBulk = () => {
+    const count = selectedBoxes().length;
+    bulkForm.hidden = count === 0;
+    if (countEl) {
+      countEl.textContent = `${count} selected`;
+    }
+    if (selectAll instanceof HTMLInputElement) {
+      selectAll.checked = rowBoxes.length > 0 && count === rowBoxes.length;
+      selectAll.indeterminate = count > 0 && count < rowBoxes.length;
+    }
+  };
+
+  if (selectAll instanceof HTMLInputElement) {
+    selectAll.addEventListener("change", () => {
+      rowBoxes.forEach((cb) => {
+        if (cb instanceof HTMLInputElement) cb.checked = selectAll.checked;
+      });
+      syncBulk();
+    });
+  }
+
+  rowBoxes.forEach((cb) => cb.addEventListener("change", syncBulk));
+
+  clearBtn?.addEventListener("click", () => {
+    rowBoxes.forEach((cb) => {
+      if (cb instanceof HTMLInputElement) cb.checked = false;
+    });
+    syncBulk();
+  });
+
+  bulkForm.addEventListener("submit", (e) => {
+    if (selectedBoxes().length === 0) {
+      e.preventDefault();
+      syncBulk();
+    }
+  });
+
+  deleteBtn?.addEventListener("click", () => {
+    const count = selectedBoxes().length;
+    if (count === 0) return;
+    openConfirm({
+      title: "Delete permanently?",
+      message: `Permanently delete ${count} selected ${noun}? This action cannot be undone.`,
+      okLabel: `Delete ${count} permanently`,
+      onConfirm: () => {
+        if (actionInput instanceof HTMLInputElement) actionInput.value = "delete";
+        bulkForm.submit();
+      },
+    });
+  });
+
+  syncBulk();
+}
+
+// Row Overflow Popover Menus (Invoker + Anchor Positioning + Focusgroup fallbacks)
+const supportsInvoker = "commandForElement" in HTMLButtonElement.prototype;
+const supportsAnchor = typeof CSS !== "undefined" && CSS.supports("position-area: block-end");
+
+document.querySelectorAll("[data-row-menu-trigger]").forEach((trigger) => {
+  const menuId = trigger.getAttribute("data-row-menu-trigger");
+  const popover = menuId ? document.getElementById(menuId) : null;
+  if (!(trigger instanceof HTMLButtonElement) || !(popover instanceof HTMLElement)) return;
+
+  if (!supportsInvoker) {
+    trigger.addEventListener("click", () => {
+      if (typeof popover.togglePopover === "function") {
+        popover.togglePopover();
+      } else {
+        popover.classList.toggle("is-open-fallback");
+      }
+    });
+  }
+
+  popover.addEventListener("toggle", (ev) => {
+    const open = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && !supportsAnchor) {
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = popover.offsetWidth || 190;
+      const menuHeight = popover.offsetHeight || 140;
+      const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow >= menuHeight + 8
+          ? rect.bottom + 6
+          : Math.max(8, rect.top - menuHeight - 6);
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+    }
+  });
+});
+
+if (!("focusGroup" in HTMLElement.prototype)) {
+  document.querySelectorAll('[focusgroup~="menu"]').forEach((group) => {
+    group.setAttribute("role", "menu");
+    group.querySelectorAll("button, a").forEach((item) => {
+      if (!item.getAttribute("role")) item.setAttribute("role", "menuitem");
+    });
+    group.addEventListener("keydown", (event) => {
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const items = [...group.querySelectorAll("button:not(:disabled), a")];
+      if (!items.length) return;
+      const current = items.indexOf(document.activeElement);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+      event.preventDefault();
+      items[next]?.focus({ preventScroll: true });
+    });
+  });
+}
+
+// Quick Edit Modal (opened from Row Overflow Menu)
+const quickEditModal = document.getElementById("quick-edit-modal");
+const quickEditForm = document.getElementById("quick-edit-form");
+if (quickEditModal instanceof HTMLDialogElement && quickEditForm instanceof HTMLFormElement) {
+  document.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("[data-open-quick-edit]") : null;
+    if (!btn) return;
+    const pop = btn.closest("[popover]");
+    if (pop instanceof HTMLElement && typeof pop.hidePopover === "function") {
+      try {
+        pop.hidePopover();
+      } catch {
+        // ignore
+      }
+    }
+    quickEditForm.action = btn.getAttribute("data-qe-action") || "";
+    const titleEl = document.getElementById("qe-title");
+    const slugEl = document.getElementById("qe-slug");
+    const statusEl = document.getElementById("qe-status");
+    if (titleEl instanceof HTMLInputElement) titleEl.value = btn.getAttribute("data-qe-title") || "";
+    if (slugEl instanceof HTMLInputElement) slugEl.value = btn.getAttribute("data-qe-slug") || "";
+    if (statusEl instanceof HTMLSelectElement) {
+      statusEl.value = btn.getAttribute("data-qe-status") || "draft";
+    }
+    if (!quickEditModal.open) quickEditModal.showModal();
+    if (titleEl instanceof HTMLInputElement) titleEl.focus();
+  });
+}
+
+// Categories & Tags Add / Edit Modal
+const termModal = document.getElementById("term-modal");
+const termForm = document.getElementById("term-modal-form");
+const termTitle = document.getElementById("term-modal-title");
+const termSubmit = document.getElementById("term-modal-submit");
+const termNameInput = document.getElementById("term-name");
+const termSlugInput = document.getElementById("term-slug");
+if (termModal instanceof HTMLDialogElement && termForm instanceof HTMLFormElement) {
+  if (termModal.getAttribute("data-auto-open") === "1" && !termModal.open) {
+    termModal.showModal();
+  }
+  document.querySelectorAll("[data-open-term-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const base = btn.getAttribute("data-term-base") || "/admin/categories";
+      const singular = btn.getAttribute("data-term-singular") || "category";
+      termForm.action = base;
+      if (termTitle) termTitle.textContent = `Add new ${singular}`;
+      if (termSubmit) termSubmit.textContent = `Add ${singular}`;
+      if (termNameInput instanceof HTMLInputElement) termNameInput.value = "";
+      if (termSlugInput instanceof HTMLInputElement) termSlugInput.value = "";
+      if (!termModal.open) termModal.showModal();
+      if (termNameInput instanceof HTMLInputElement) termNameInput.focus();
+    });
+  });
+
+  document.querySelectorAll("[data-edit-term]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const action = btn.getAttribute("data-term-action") || "";
+      const singular = btn.getAttribute("data-term-singular") || "category";
+      termForm.action = action;
+      if (termTitle) termTitle.textContent = `Edit ${singular}`;
+      if (termSubmit) termSubmit.textContent = `Save ${singular}`;
+      if (termNameInput instanceof HTMLInputElement) {
+        termNameInput.value = btn.getAttribute("data-term-name") || "";
+      }
+      if (termSlugInput instanceof HTMLInputElement) {
+        termSlugInput.value = btn.getAttribute("data-term-slug") || "";
+      }
+      if (!termModal.open) termModal.showModal();
+      if (termNameInput instanceof HTMLInputElement) termNameInput.focus();
+    });
+  });
 }

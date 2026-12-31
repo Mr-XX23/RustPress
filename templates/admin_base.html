@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <script src="/static/theme.js"></script>
   <link rel="preload" href="/static/fonts/plus-jakarta.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/static/admin.css?v=2.3.0">
+  <link rel="stylesheet" href="/static/admin.css?v=2.7.1">
   <title>{% block title %}Admin{% endblock %} · RustPress</title>
 </head>
 <body class="admin-body">
@@ -76,7 +76,7 @@
           Menu
         </button>
         <a class="brand admin-top-brand" href="/admin"><span class="brand-mark" aria-hidden="true">Rp</span>RustPress</a>
-        <a class="admin-new" href="/admin/posts/new">New post</a>
+        <a class="admin-new" href="/admin/posts/new" data-open-new-post-modal>New post</a>
         <search class="admin-search">
           <form class="search-form" action="/search" method="get">
             <label class="visually-hidden" for="admin-search">Search the site</label>
@@ -96,6 +96,90 @@
       </main>
     </div>
   </div>
-  <script src="/static/admin.js" defer></script>
+  <dialog id="new-post-modal" class="admin-modal admin-modal-lg" closedby="any" aria-labelledby="new-post-modal-title">
+    <div class="admin-modal-head">
+      <div>
+        <h1 id="new-post-modal-title">New Post</h1>
+        <p class="muted">Draft or publish directly, or switch to the full editor anytime.</p>
+      </div>
+      <div class="admin-modal-head-actions">
+        <a class="button button-secondary button-sm" href="/admin/posts/new">Full editor</a>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Close modal" data-tooltip="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <form class="admin-modal-form" method="post" action="/admin/posts">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="admin-modal-body">
+        <div class="field">
+          <label for="modal-post-title">Title <span aria-hidden="true">*</span></label>
+          <input id="modal-post-title" name="title" placeholder="Write a clear, engaging headline…" required autofocus>
+        </div>
+        <div class="field">
+          <label for="modal-post-body">Content</label>
+          <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
+            <button type="button" class="secondary" data-md-target="modal-post-body" data-md-wrap="**">Bold</button>
+            <button type="button" class="secondary" data-md-target="modal-post-body" data-md-wrap="*">Italic</button>
+            <button type="button" class="secondary" data-md-target="modal-post-body" data-md-wrap="`">Code</button>
+            <button type="button" class="secondary" data-md-target="modal-post-body" data-md-prefix="## ">Heading</button>
+            <button type="button" class="secondary" data-md-target="modal-post-body" data-md-prefix="- ">List</button>
+          </div>
+          <textarea id="modal-post-body" name="body_markdown" rows="7" placeholder="Start writing in Markdown…"></textarea>
+        </div>
+        <div class="modal-grid-2">
+          <div class="field">
+            <label for="modal-post-categories">Categories</label>
+            <input id="modal-post-categories" name="categories" placeholder="News, Product, Guides">
+          </div>
+          <div class="field">
+            <label for="modal-post-tags">Tags</label>
+            <input id="modal-post-tags" name="tags" placeholder="release, design">
+          </div>
+        </div>
+        <details class="modal-disclosure">
+          <summary>Slug, excerpt &amp; SEO summary</summary>
+          <div class="modal-disclosure-body">
+            <div class="field">
+              <label for="modal-post-slug">URL slug</label>
+              <input id="modal-post-slug" name="slug" placeholder="Auto-generated from title" autocapitalize="none" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="modal-post-excerpt">Excerpt</label>
+              <textarea id="modal-post-excerpt" name="excerpt" rows="2" maxlength="500" placeholder="Short summary shown in post lists and social shares"></textarea>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="admin-modal-foot">
+        <fieldset class="status-pills">
+          <legend class="visually-hidden">Post status</legend>
+          <label><input type="radio" name="status" value="draft" checked><span>Draft</span></label>
+          <label><input type="radio" name="status" value="published"><span>Publish</span></label>
+          <label><input type="radio" name="status" value="pending"><span>Pending</span></label>
+        </fieldset>
+        <div class="admin-modal-foot-actions">
+          <button type="button" class="secondary" data-close-modal>Cancel</button>
+          <button type="submit">Save post</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="admin-confirm-dialog" class="admin-modal admin-modal-sm" closedby="any" aria-labelledby="admin-confirm-title">
+    <div class="admin-modal-head">
+      <h1 id="admin-confirm-title">Confirm action</h1>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close" data-tooltip="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="admin-modal-body">
+      <p id="admin-confirm-message" class="muted"></p>
+    </div>
+    <div class="admin-modal-foot admin-modal-foot-end">
+      <button type="button" class="secondary" data-confirm-cancel autofocus>Cancel</button>
+      <button type="button" class="danger" data-confirm-ok>Delete permanently</button>
+    </div>
+  </dialog>
+  <script src="/static/admin.js?v=2.7.1" defer></script>
 </body>
 </html>

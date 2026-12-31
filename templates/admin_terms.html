@@ -6,6 +6,10 @@
       <h1>{{ heading }}</h1>
       <p class="muted">Create, rename, or remove {{ heading|lower }} used to organize posts.</p>
     </div>
+    <button type="button" data-open-term-modal data-term-base="{{ base_href }}" data-term-singular="{{ singular }}">
+      <svg aria-hidden="true" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Add new {{ singular }}
+    </button>
   </div>
   {% if !notice.is_empty() %}
   <p class="notice" role="status">{{ notice }}</p>
@@ -13,66 +17,94 @@
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <div class="terms-layout">
-    <form class="panel" method="post" action="{% if edit_id > 0 %}{{ base_href }}/{{ edit_id }}{% else %}{{ base_href }}{% endif %}">
-      <h2>{% if edit_id > 0 %}Edit {{ singular }}{% else %}Add new {{ singular }}{% endif %}</h2>
+
+  {% if items.is_empty() %}
+  <div class="empty-state">
+    <h2>No {{ heading|lower }} yet</h2>
+    <p class="muted">Add your first {{ singular }} to organize your posts.</p>
+    <p>
+      <button type="button" data-open-term-modal data-term-base="{{ base_href }}" data-term-singular="{{ singular }}">Add new {{ singular }}</button>
+    </p>
+  </div>
+  {% else %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="terms-table-caption">
+    <table>
+      <caption class="visually-hidden" id="terms-table-caption">{{ heading }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Slug</th>
+          <th scope="col">Posts</th>
+          <th scope="col" class="col-actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <th scope="row" data-label="Name">{{ item.name }}</th>
+          <td data-label="Slug"><code>{{ item.slug }}</code></td>
+          <td data-label="Posts"><span class="badge">{{ item.count }}</span></td>
+          <td data-label="Actions" class="col-actions">
+            <div class="icon-actions">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Edit {{ item.name }}"
+                data-tooltip="Edit"
+                title="Edit"
+                data-edit-term
+                data-term-action="{{ base_href }}/{{ item.id }}"
+                data-term-singular="{{ singular }}"
+                data-term-name="{{ item.name }}"
+                data-term-slug="{{ item.slug }}"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+              </button>
+              <a class="icon-btn" href="{{ public_prefix }}/{{ item.slug }}" aria-label="View {{ item.name }}" data-tooltip="View" title="View">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+              </a>
+              <form method="post" action="{{ base_href }}/{{ item.id }}/delete" data-confirm-form="Delete {{ singular }} &ldquo;{{ item.name }}&rdquo;{% if item.count > 0 %} (used by {{ item.count }} posts){% endif %}? Posts will not be deleted.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="icon-btn is-danger" aria-label="Delete {{ item.name }}" data-tooltip="Delete" title="Delete">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <dialog id="term-modal" class="admin-modal admin-modal-sm" closedby="any" aria-labelledby="term-modal-title"{% if edit_id > 0 || !error.is_empty() %} data-auto-open="1"{% endif %}>
+    <div class="admin-modal-head">
+      <h1 id="term-modal-title">{% if edit_id > 0 %}Edit {{ singular }}{% else %}Add new {{ singular }}{% endif %}</h1>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close" data-tooltip="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <form id="term-modal-form" class="admin-modal-form" method="post" action="{% if edit_id > 0 %}{{ base_href }}/{{ edit_id }}{% else %}{{ base_href }}{% endif %}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="field">
-        <label for="term-name">Name <span aria-hidden="true">*</span></label>
-        <input id="term-name" name="name" value="{{ form_name }}" required maxlength="80">
-      </div>
-      <div class="field">
-        <label for="term-slug">Slug</label>
-        <input id="term-slug" name="slug" value="{{ form_slug }}" maxlength="80" autocapitalize="none" spellcheck="false" aria-describedby="term-slug-hint">
-        <p class="hint" id="term-slug-hint">URL-friendly name. Leave blank to generate from the name.</p>
-      </div>
-      <div class="row-actions">
-        <button type="submit">{% if edit_id > 0 %}Save {{ singular }}{% else %}Add {{ singular }}{% endif %}</button>
-        {% if edit_id > 0 %}
-        <a class="button button-secondary" href="{{ base_href }}">Cancel</a>
+      <div class="admin-modal-body">
+        {% if !error.is_empty() %}
+        <p class="alert" role="alert">{{ error }}</p>
         {% endif %}
+        <div class="field">
+          <label for="term-name">Name <span aria-hidden="true">*</span></label>
+          <input id="term-name" name="name" value="{{ form_name }}" required maxlength="80" autofocus>
+        </div>
+        <div class="field">
+          <label for="term-slug">Slug</label>
+          <input id="term-slug" name="slug" value="{{ form_slug }}" maxlength="80" autocapitalize="none" spellcheck="false" aria-describedby="term-slug-hint" placeholder="Auto-generated from name">
+          <p class="hint" id="term-slug-hint">URL-friendly name. Leave blank to generate from the name.</p>
+        </div>
+      </div>
+      <div class="admin-modal-foot admin-modal-foot-end">
+        <button type="button" class="secondary" data-close-modal>Cancel</button>
+        <button type="submit" id="term-modal-submit">{% if edit_id > 0 %}Save {{ singular }}{% else %}Add {{ singular }}{% endif %}</button>
       </div>
     </form>
-    <div>
-      {% if items.is_empty() %}
-      <div class="empty-state">
-        <h2>No {{ heading|lower }} yet</h2>
-        <p class="muted">Add one on the left, or type names when editing a post.</p>
-      </div>
-      {% else %}
-      <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="terms-table-caption">
-        <table>
-          <caption class="visually-hidden" id="terms-table-caption">{{ heading }}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Slug</th>
-              <th scope="col">Posts</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in items %}
-            <tr>
-              <th scope="row" data-label="Name">{{ item.name }}</th>
-              <td data-label="Slug"><code>{{ item.slug }}</code></td>
-              <td data-label="Posts"><span class="badge">{{ item.count }}</span></td>
-              <td data-label="Actions">
-                <div class="row-actions">
-                  <a class="button button-secondary" href="{{ base_href }}?edit={{ item.id }}">Edit<span class="visually-hidden"> {{ item.name }}</span></a>
-                  <a class="button button-secondary" href="{{ public_prefix }}/{{ item.slug }}">View<span class="visually-hidden"> {{ item.name }}</span></a>
-                  <form method="post" action="{{ base_href }}/{{ item.id }}/delete">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="danger" type="submit">Delete<span class="visually-hidden"> {{ item.name }}</span></button>
-                  </form>
-                </div>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-    </div>
-  </div>
+  </dialog>
 {% endblock %}

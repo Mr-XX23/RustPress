@@ -37,6 +37,7 @@ struct ListTemplate {
     filtered: bool,
     show_tree: bool,
     can_publish: bool,
+    visual_enabled: bool,
     items: Vec<ListRow>,
     page: usize,
     total_pages: usize,
@@ -483,6 +484,7 @@ async fn list_kind(
         String::new()
     };
     let can_publish = crate::users::can_publish(&session.user);
+    let visual_enabled = crate::visual::enabled(&state.pool).await?;
     html(ListTemplate {
         login: session.user.login,
         csrf_token: session.csrf_token,
@@ -496,6 +498,7 @@ async fn list_kind(
         q,
         show_tree: post_type == "page",
         can_publish,
+        visual_enabled,
         items,
         page,
         total_pages,
@@ -1254,6 +1257,10 @@ async fn bulk_kind(
     if post_type == "page" && !crate::users::can_manage_pages(&session.user) {
         return Ok(forbidden());
     }
+    ids.sort_unstable();
+    ids.dedup();
+    let reading = crate::settings::reading(&state.pool).await?;
+    let mut affected = 0usize;
     for id in ids {
         let Some(post) = content::find_by_id(&state.pool, id).await? else {
             continue;
@@ -1264,14 +1271,30 @@ async fn bulk_kind(
         if action == "restore" {
             if post.status == "trash" {
                 content::restore_from_trash(&state.pool, id).await?;
+                affected += 1;
             }
         } else if action == "delete" {
-            if post.status == "trash" {
-                content::delete_permanently(&state.pool, id).await?;
+            if reading.front_page_id == Some(id) {
+                let _ = crate::settings::put_raw(&state.pool, "front_page_id", "").await;
             }
+            if reading.posts_page_id == Some(id) {
+                let _ = crate::settings::put_raw(&state.pool, "posts_page_id", "").await;
+            }
+            content::delete_permanently(&state.pool, id).await?;
+            affected += 1;
         } else if post.status != "trash" {
             content::move_to_trash(&state.pool, id).await?;
+            affected += 1;
         }
+    }
+    if affected > 0 {
+        crate::activity::record(
+            &state.pool,
+            &session.user.login,
+            "post.bulk",
+            &format!("Bulk {action} on {affected} {post_type}(s)"),
+        )
+        .await;
     }
     Ok(see_other(&list_back(list_href, &status)))
 }

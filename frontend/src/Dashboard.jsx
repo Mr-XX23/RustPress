@@ -156,7 +156,7 @@ export function Dashboard({ data }) {
             </a>
           </Button>
           <Button size="default" className="h-9 rounded-lg px-3.5 shadow-xs" asChild>
-            <a href="/admin/posts/new">
+            <a href="/admin/posts/new" data-open-new-post-modal="1">
               <PenLine className="size-4" aria-hidden="true" />
               New post
             </a>
@@ -228,7 +228,7 @@ export function Dashboard({ data }) {
                   </p>
                 </div>
                 <Button size="sm" className="mt-1 h-8 rounded-lg" asChild>
-                  <a href="/admin/posts/new">Create post</a>
+                  <a href="/admin/posts/new" data-open-new-post-modal="1">Create post</a>
                 </Button>
               </div>
             ) : (
@@ -290,6 +290,7 @@ export function Dashboard({ data }) {
                 <a
                   key={label}
                   href={href}
+                  data-open-new-post-modal={href === "/admin/posts/new" ? "1" : undefined}
                   className="group flex items-center gap-3 rounded-xl border border-border/80 bg-muted/40 p-3 no-underline transition-all hover:border-primary/40 hover:bg-accent/70"
                 >
                   <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-primary shadow-2xs transition-colors group-hover:border-primary/30">

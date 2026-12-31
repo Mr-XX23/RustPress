@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "rustpress"
-version = "2.7.0"
+version = "2.7.1"
 dependencies = [
  "ammonia",
  "argon2",

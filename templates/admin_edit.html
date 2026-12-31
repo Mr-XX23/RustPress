@@ -1,10 +1,28 @@
 {% extends "admin_base.html" %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
-  <div class="page-head">
-    <div>
-      <h1>{{ heading }}</h1>
-      <p class="muted">{% if plugin_editor.is_empty() %}Markdown in, sanitized HTML on the public site.{% else %}A plugin editor is active. The body is still saved as Markdown.{% endif %}</p>
+  <div class="page-head editor-page-head">
+    <div class="editor-head-left">
+      <a class="back-link" href="/admin/{{ nav }}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        Back to {{ nav }}
+      </a>
+      <div class="editor-head-title">
+        <h1>{{ heading }}</h1>
+        <span class="badge {{ status }}">{{ status }}</span>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if editing && !preview_href.is_empty() %}
+      <a class="button button-secondary" href="{{ preview_href }}">Preview</a>
+      {% endif %}
+      {% if !view_href.is_empty() %}
+      <a class="button button-secondary" href="{{ view_href }}">View live</a>
+      {% endif %}
+      {% if !visual_href.is_empty() %}
+      <a class="button button-secondary" href="{{ visual_href }}">Open in Rusto</a>
+      {% endif %}
+      <button type="submit" form="content-editor-form">Save</button>
     </div>
   </div>
   {% if !error.is_empty() %}
@@ -19,147 +37,174 @@
     <textarea hidden id="autosave-excerpt">{{ autosave_excerpt }}</textarea>
   </div>
   {% endif %}
-  <form method="post" action="{{ action }}"{% if editing %} data-autosave-url="/admin/{{ nav }}/{{ post_id }}/autosave"{% endif %}>
+  <form id="content-editor-form" method="post" action="{{ action }}"{% if editing %} data-autosave-url="/admin/{{ nav }}/{{ post_id }}/autosave"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="editor-layout">
-      <section class="panel">
-        <div class="field">
-          <label for="title">Title</label>
-          <input id="title" name="title" value="{{ title }}" required>
-        </div>
-        <div class="field">
-          <label for="slug">Slug</label>
-          <input id="slug" name="slug" value="{{ slug }}" aria-describedby="slug-hint" autocapitalize="none" spellcheck="false">
-          <p class="hint" id="slug-hint">Leave blank to generate from the title.</p>
-        </div>
-        {% if plugin_editor.is_empty() %}
-        <div class="field">
-          <label for="body_markdown">Body</label>
-          <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
-            <button type="button" class="secondary" data-md-wrap="**">Bold</button>
-            <button type="button" class="secondary" data-md-wrap="*">Italic</button>
-            <button type="button" class="secondary" data-md-wrap="`">Code</button>
-            <button type="button" class="secondary" data-md-prefix="## ">Heading</button>
-            <button type="button" class="secondary" data-md-prefix="- ">List</button>
-            <button type="button" class="secondary" data-insert-markdown="[link text](https://)">Link</button>
+    <div class="editor-layout editor-layout-clean">
+      <div class="editor-main-col">
+        <section class="panel editor-compose-card">
+          <div class="field">
+            <label for="title">Title</label>
+            <input id="title" class="editor-title-input" name="title" value="{{ title }}" placeholder="Enter a headline…" required>
           </div>
-          <textarea id="body_markdown" name="body_markdown" rows="16">{{ body_markdown }}</textarea>
-        </div>
-        {% else %}
-        {{ plugin_editor|safe }}
-        {% endif %}
-        <div class="field">
-          <label for="excerpt">Excerpt</label>
-          <textarea id="excerpt" name="excerpt" rows="3" maxlength="500" aria-describedby="excerpt-hint">{{ excerpt }}</textarea>
-          <p class="hint" id="excerpt-hint">Optional summary shown on lists and feeds. Leave blank to generate from the body.</p>
-        </div>
-        <fieldset class="seo-panel" data-seo-panel>
-          <legend>SEO &amp; Social Preview</legend>
-          <div class="seo-preview-box">
-            <div class="seo-serp">
-              <span class="seo-serp-url" data-seo-prev-url>/{{ slug }}</span>
-              <strong class="seo-serp-title" data-seo-prev-title>{% if !seo_title.is_empty() %}{{ seo_title }}{% else %}{{ title }}{% endif %}</strong>
-              <p class="seo-serp-desc" data-seo-prev-desc>{% if !seo_description.is_empty() %}{{ seo_description }}{% else if !excerpt.is_empty() %}{{ excerpt }}{% else %}Search engine snippet preview updates live as you type.{% endif %}</p>
+          <div class="field editor-slug-row">
+            <label for="slug">Permalink slug</label>
+            <div class="slug-input-wrap">
+              <span class="slug-prefix" aria-hidden="true">/</span>
+              <input id="slug" name="slug" value="{{ slug }}" placeholder="auto-generated-from-title" aria-describedby="slug-hint" autocapitalize="none" spellcheck="false">
             </div>
-            <img class="seo-og-thumb" data-seo-prev-img src="{{ seo_og_image }}" alt=""{% if seo_og_image.is_empty() %} hidden{% endif %}>
+            <p class="hint" id="slug-hint">Leave blank to auto-generate from the title.</p>
           </div>
+          {% if plugin_editor.is_empty() %}
           <div class="field">
-            <label for="seo_title">SEO Title <span class="muted">(optional override)</span></label>
-            <input id="seo_title" name="seo_title" value="{{ seo_title }}" maxlength="200" placeholder="Defaults to page/post title">
+            <label for="body_markdown">Content</label>
+            <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
+              <button type="button" class="secondary" data-md-wrap="**">Bold</button>
+              <button type="button" class="secondary" data-md-wrap="*">Italic</button>
+              <button type="button" class="secondary" data-md-wrap="`">Code</button>
+              <button type="button" class="secondary" data-md-prefix="## ">Heading</button>
+              <button type="button" class="secondary" data-md-prefix="- ">List</button>
+              <button type="button" class="secondary" data-insert-markdown="[link text](https://)">Link</button>
+            </div>
+            <textarea id="body_markdown" name="body_markdown" rows="16" placeholder="Write your story in Markdown…">{{ body_markdown }}</textarea>
           </div>
-          <div class="field">
-            <label for="seo_description">Meta Description <span class="muted" data-seo-desc-count></span></label>
-            <textarea id="seo_description" name="seo_description" rows="2" maxlength="320" placeholder="Concise 140-160 character summary for Google &amp; social cards">{{ seo_description }}</textarea>
-          </div>
-          <div class="field">
-            <label for="seo_og_image">Open Graph / Social Image URL</label>
-            <input id="seo_og_image" name="seo_og_image" value="{{ seo_og_image }}" placeholder="/uploads/... (defaults to Featured Image)">
-          </div>
-          <label><input type="checkbox" name="seo_noindex" value="1"{% if seo_noindex %} checked{% endif %}> Hide from search engines (noindex)</label>
-        </fieldset>
-      </section>
-      <aside class="panel">
-        <fieldset class="choice-list">
-          <legend>Status</legend>
-          <label><input type="radio" name="status" value="draft"{% if status == "draft" || status == "trash" %} checked{% endif %}> Draft</label>
-          <label><input type="radio" name="status" value="pending"{% if status == "pending" %} checked{% endif %}> Pending review</label>
-          {% if can_publish %}
-          <label><input type="radio" name="status" value="published"{% if status == "published" %} checked{% endif %}> Published</label>
-          <label><input type="radio" name="status" value="private"{% if status == "private" %} checked{% endif %}> Private</label>
-          <label><input type="radio" name="status" value="scheduled"{% if status == "scheduled" %} checked{% endif %}> Scheduled</label>
+          {% else %}
+          {{ plugin_editor|safe }}
           {% endif %}
-        </fieldset>
-        <div class="field">
-          <label for="scheduled_at">Schedule time (UTC)</label>
-          <input id="scheduled_at" name="scheduled_at" type="datetime-local" value="{{ scheduled_at }}" aria-describedby="schedule-hint">
-          <p class="hint" id="schedule-hint">Used when status is Scheduled. The post stays private until this time.</p>
-        </div>
-        {% if status == "trash" %}
-        <p class="hint">This item is in trash. Saving restores it with the status you choose.</p>
-        {% endif %}
-        <div class="field">
-          <label for="featured_media_id">Featured image</label>
-          <select id="featured_media_id" name="featured_media_id">
-            <option value="0"{% if featured_media_id == 0 %} selected{% endif %}>None</option>
-            {% for item in media %}
-            {% if item.is_image() %}
-            <option value="{{ item.id }}"{% if featured_media_id == item.id %} selected{% endif %}>{{ item.original_name }}</option>
+        </section>
+
+        <details class="panel editor-drawer"{% if !excerpt.is_empty() %} open{% endif %}>
+          <summary class="editor-drawer-summary">
+            <span>Excerpt</span>
+            <span class="muted">Optional summary for feeds and cards</span>
+          </summary>
+          <div class="editor-drawer-body">
+            <div class="field">
+              <label class="visually-hidden" for="excerpt">Excerpt</label>
+              <textarea id="excerpt" name="excerpt" rows="3" maxlength="500" placeholder="Leave blank to auto-generate from the body…">{{ excerpt }}</textarea>
+            </div>
+          </div>
+        </details>
+
+        <details class="panel editor-drawer"{% if !seo_title.is_empty() || !seo_description.is_empty() || !seo_og_image.is_empty() || seo_noindex %} open{% endif %}>
+          <summary class="editor-drawer-summary">
+            <span>SEO &amp; Social Preview</span>
+            <span class="muted">Google SERP title, description, OG image &amp; indexing</span>
+          </summary>
+          <div class="editor-drawer-body">
+            <div class="seo-panel seo-panel-flat" data-seo-panel>
+              <div class="seo-preview-box">
+                <div class="seo-serp">
+                  <span class="seo-serp-url" data-seo-prev-url>/{{ slug }}</span>
+                  <strong class="seo-serp-title" data-seo-prev-title>{% if !seo_title.is_empty() %}{{ seo_title }}{% else %}{{ title }}{% endif %}</strong>
+                  <p class="seo-serp-desc" data-seo-prev-desc>{% if !seo_description.is_empty() %}{{ seo_description }}{% else if !excerpt.is_empty() %}{{ excerpt }}{% else %}Search engine snippet preview updates live as you type.{% endif %}</p>
+                </div>
+                <img class="seo-og-thumb" data-seo-prev-img src="{{ seo_og_image }}" alt=""{% if seo_og_image.is_empty() %} hidden{% endif %}>
+              </div>
+              <div class="field">
+                <label for="seo_title">SEO Title <span class="muted">(optional override)</span></label>
+                <input id="seo_title" name="seo_title" value="{{ seo_title }}" maxlength="200" placeholder="Defaults to page/post title">
+              </div>
+              <div class="field">
+                <label for="seo_description">Meta Description <span class="muted" data-seo-desc-count></span></label>
+                <textarea id="seo_description" name="seo_description" rows="2" maxlength="320" placeholder="Concise 140-160 character summary for Google &amp; social cards">{{ seo_description }}</textarea>
+              </div>
+              <div class="field">
+                <label for="seo_og_image">Open Graph / Social Image URL</label>
+                <input id="seo_og_image" name="seo_og_image" value="{{ seo_og_image }}" placeholder="/uploads/... (defaults to Featured Image)">
+              </div>
+              <label class="inline-check"><input type="checkbox" name="seo_noindex" value="1"{% if seo_noindex %} checked{% endif %}> Hide from search engines (noindex)</label>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <aside class="editor-side-col">
+        <section class="panel editor-side-card">
+          <h2 class="side-card-title">Publishing</h2>
+          <fieldset class="status-grid">
+            <legend class="visually-hidden">Status</legend>
+            <label><input type="radio" name="status" value="draft"{% if status == "draft" || status == "trash" %} checked{% endif %}><span>Draft</span></label>
+            <label><input type="radio" name="status" value="pending"{% if status == "pending" %} checked{% endif %}><span>Pending</span></label>
+            {% if can_publish %}
+            <label><input type="radio" name="status" value="published"{% if status == "published" %} checked{% endif %}><span>Published</span></label>
+            <label><input type="radio" name="status" value="private"{% if status == "private" %} checked{% endif %}><span>Private</span></label>
+            <label><input type="radio" name="status" value="scheduled"{% if status == "scheduled" %} checked{% endif %}><span>Scheduled</span></label>
             {% endif %}
-            {% endfor %}
-          </select>
-        </div>
-        {% if show_sticky %}
-        <label><input type="checkbox" name="sticky" value="1"{% if sticky %} checked{% endif %}> Sticky post</label>
-        {% endif %}
-        <label><input type="checkbox" name="comments_closed" value="1"{% if comments_closed %} checked{% endif %}> Close comments</label>
-        <div class="field">
-          <label for="post_password">Password</label>
-          <input id="post_password" name="post_password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="post-password-hint">
-          <p class="hint" id="post-password-hint">{% if has_password %}Leave blank to keep the current password.{% else %}Leave blank for a public post.{% endif %}</p>
-        </div>
-        {% if has_password %}
-        <label><input type="checkbox" name="clear_password" value="1"> Remove password</label>
-        {% endif %}
-        {% if show_page_tree %}
-        <div class="field">
-          <label for="parent_id">Parent page</label>
-          <select id="parent_id" name="parent_id">
-            <option value="0"{% if parent_id == 0 %} selected{% endif %}>None</option>
-            {% for page in pages %}
-            <option value="{{ page.id }}"{% if parent_id == page.id %} selected{% endif %}>{{ page.title }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <label for="menu_order">Order</label>
-          <input id="menu_order" name="menu_order" type="number" value="{{ menu_order }}">
-        </div>
-        {% endif %}
-        {% if show_terms %}
-        <div class="field">
-          <label for="categories">Categories</label>
-          <input id="categories" name="categories" value="{{ categories }}" aria-describedby="categories-hint">
-          <p class="hint" id="categories-hint">Comma-separated names. New names are created on save.</p>
-        </div>
-        <div class="field">
-          <label for="tags">Tags</label>
-          <input id="tags" name="tags" value="{{ tags }}" aria-describedby="tags-hint">
-          <p class="hint" id="tags-hint">Comma-separated names.</p>
-        </div>
-        {% endif %}
-        <p><button type="submit">Save</button></p>
-        {% if editing %}
-        <p class="hint" data-autosave-status role="status" aria-live="polite"></p>
-        {% endif %}
-        {% if editing && !preview_href.is_empty() %}
-        <p><a href="{{ preview_href }}">Preview</a></p>
-        {% endif %}
-        {% if !view_href.is_empty() %}
-        <p><a href="{{ view_href }}">View</a></p>
-        {% endif %}
-        {% if !visual_href.is_empty() %}
-        <p><a href="{{ visual_href }}">Edit with Visual Editor (Rusto)</a></p>
-        {% endif %}
+          </fieldset>
+          {% if status == "trash" %}
+          <p class="hint">This item is in trash. Saving restores it with the status you choose.</p>
+          {% endif %}
+          <div class="editor-save-bar">
+            <button type="submit" class="editor-save-btn">Save changes</button>
+            {% if editing %}
+            <p class="hint" data-autosave-status role="status" aria-live="polite"></p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section class="panel editor-side-card">
+          <h2 class="side-card-title">Media &amp; Organization</h2>
+          <div class="field">
+            <label for="featured_media_id">Featured image</label>
+            <select id="featured_media_id" name="featured_media_id">
+              <option value="0"{% if featured_media_id == 0 %} selected{% endif %}>None</option>
+              {% for item in media %}
+              {% if item.is_image() %}
+              <option value="{{ item.id }}"{% if featured_media_id == item.id %} selected{% endif %}>{{ item.original_name }}</option>
+              {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          {% if show_terms %}
+          <div class="field">
+            <label for="categories">Categories</label>
+            <input id="categories" name="categories" value="{{ categories }}" placeholder="News, Guides" aria-describedby="categories-hint">
+            <p class="hint" id="categories-hint">Comma-separated. New names are created on save.</p>
+          </div>
+          <div class="field">
+            <label for="tags">Tags</label>
+            <input id="tags" name="tags" value="{{ tags }}" placeholder="rust, release">
+          </div>
+          {% endif %}
+          {% if show_page_tree %}
+          <div class="field">
+            <label for="parent_id">Parent page</label>
+            <select id="parent_id" name="parent_id">
+              <option value="0"{% if parent_id == 0 %} selected{% endif %}>None</option>
+              {% for page in pages %}
+              <option value="{{ page.id }}"{% if parent_id == page.id %} selected{% endif %}>{{ page.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="menu_order">Menu order</label>
+            <input id="menu_order" name="menu_order" type="number" value="{{ menu_order }}">
+          </div>
+          {% endif %}
+        </section>
+
+        <details class="panel editor-drawer">
+          <summary class="editor-drawer-summary">
+            <span>Schedule, Access &amp; Discussion</span>
+          </summary>
+          <div class="editor-drawer-body">
+            <div class="field">
+              <label for="scheduled_at">Schedule time (UTC)</label>
+              <input id="scheduled_at" name="scheduled_at" type="datetime-local" value="{{ scheduled_at }}">
+            </div>
+            <div class="field">
+              <label for="post_password">Password protection</label>
+              <input id="post_password" name="post_password" type="password" maxlength="200" autocomplete="new-password" placeholder="{% if has_password %}Leave blank to keep current{% else %}Optional password{% endif %}">
+            </div>
+            {% if has_password %}
+            <label class="inline-check"><input type="checkbox" name="clear_password" value="1"> Remove password</label>
+            {% endif %}
+            {% if show_sticky %}
+            <label class="inline-check"><input type="checkbox" name="sticky" value="1"{% if sticky %} checked{% endif %}> Pin as sticky post</label>
+            {% endif %}
+            <label class="inline-check"><input type="checkbox" name="comments_closed" value="1"{% if comments_closed %} checked{% endif %}> Close comments</label>
+          </div>
+        </details>
       </aside>
     </div>
   </form>
@@ -169,45 +214,54 @@
     <p><button class="secondary" type="submit">Restore from trash</button></p>
   </form>
   {% endif %}
-  <section class="panel media-picker" aria-labelledby="media-picker-heading">
-    <h2 id="media-picker-heading">Media</h2>
-    <p class="hint">Insert an image into the body, or <a href="/admin/media">upload a new file</a>.</p>
-    {% if media.is_empty() %}
-    <p class="muted">No images yet.</p>
-    {% else %}
-    <ul class="media-grid" role="list">
-      {% for item in media %}
-      <li class="media-card">
-        <img src="{{ item.url() }}" alt="{{ item.alt }}" loading="lazy">
-        <p>{{ item.original_name }}</p>
-        <button type="button" data-insert-markdown="{{ item.markdown() }}">Insert into post</button>
-      </li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-  </section>
+  <details class="panel editor-drawer media-picker">
+    <summary class="editor-drawer-summary">
+      <span>Insert Media Library ({{ media.len() }})</span>
+      <span class="muted">Click any image to insert Markdown at cursor</span>
+    </summary>
+    <div class="editor-drawer-body">
+      <p class="hint">Need a new file? <a href="/admin/media">Upload in Media Library</a>.</p>
+      {% if media.is_empty() %}
+      <p class="muted">No images yet.</p>
+      {% else %}
+      <ul class="media-grid" role="list">
+        {% for item in media %}
+        <li class="media-card">
+          <img src="{{ item.url() }}" alt="{{ item.alt }}" loading="lazy">
+          <p>{{ item.original_name }}</p>
+          <button type="button" data-insert-markdown="{{ item.markdown() }}">Insert into post</button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </details>
   {% if editing %}
-  <section class="panel revisions" aria-labelledby="revisions-heading">
-    <h2 id="revisions-heading">Revisions</h2>
-    {% if revisions.is_empty() %}
-    <p class="muted">Updates that change the title or body will show up here.</p>
-    {% else %}
-    <p class="hint">Restoring puts that title and body back on this item.</p>
-    <ul class="revision-list" role="list">
-      {% for item in revisions %}
-      <li>
-        <div>
-          <strong>{{ item.title }}</strong>
-          <p class="muted">{{ item.created_at }}</p>
-        </div>
-        <form method="post" action="{{ action }}/revisions/{{ item.id }}/restore">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="secondary" type="submit">Restore<span class="visually-hidden"> {{ item.title }}</span></button>
-        </form>
-      </li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-  </section>
+  <details class="panel editor-drawer revisions">
+    <summary class="editor-drawer-summary">
+      <span>Revision History ({{ revisions.len() }})</span>
+      <span class="muted">Restore earlier snapshots</span>
+    </summary>
+    <div class="editor-drawer-body">
+      {% if revisions.is_empty() %}
+      <p class="muted">Updates that change the title or body will show up here.</p>
+      {% else %}
+      <ul class="revision-list" role="list">
+        {% for item in revisions %}
+        <li>
+          <div>
+            <strong>{{ item.title }}</strong>
+            <p class="muted">{{ item.created_at }}</p>
+          </div>
+          <form method="post" action="{{ action }}/revisions/{{ item.id }}/restore">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="secondary" type="submit">Restore<span class="visually-hidden"> {{ item.title }}</span></button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </details>
   {% endif %}
 {% endblock %}
