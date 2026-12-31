@@ -415,16 +415,20 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
   }
 
   .nav-label {
-    margin: 0.65rem 0.6rem 0.2rem;
+    margin: 1.35rem 0.6rem 0.45rem;
+    padding-block-start: 0.85rem;
+    border-block-start: 1px solid var(--border-subtle);
     color: var(--ink-muted);
     font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
   }
 
   .nav-label:first-of-type {
-    margin-block-start: 0.25rem;
+    margin-block-start: 0.35rem;
+    padding-block-start: 0;
+    border-block-start: 0;
   }
 
   .admin-nav ul,
@@ -439,7 +443,7 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
 
   .admin-nav ul {
     display: grid;
-    gap: 0.1rem;
+    gap: 0.18rem;
   }
 
   .admin-nav a {
@@ -3224,6 +3228,53 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.84rem;
     line-height: 1.5;
+  }
+
+  /* Setup Database Engine Selector Cards */
+  .setup-db-choices {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .setup-db-choices > legend {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    margin-block-end: 0.35rem;
+  }
+  .setup-db-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .setup-db-card:has(input:checked) {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+  }
+  .setup-db-card input[type="radio"] {
+    margin-block-start: 0.2rem;
+    flex-shrink: 0;
+  }
+  .setup-db-card span {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .setup-db-card strong {
+    font-size: 0.88rem;
+    color: var(--ink-primary);
+  }
+  .setup-db-card small {
+    font-size: 0.78rem;
+    line-height: 1.35;
   }
 }
 

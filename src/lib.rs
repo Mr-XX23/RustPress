@@ -6,6 +6,7 @@ pub mod comments;
 pub mod config;
 pub mod content;
 pub mod db;
+pub mod db_migrate;
 pub mod error;
 pub mod feed;
 pub mod hooks;
@@ -282,6 +283,7 @@ pub fn router(state: AppState) -> Router {
             "/setup",
             get(routes::setup::get_setup).post(routes::setup::post_setup),
         )
+        .route("/setup/test-db", post(routes::setup::test_db))
         .route(
             "/register",
             get(routes::accounts::get_register).post(routes::accounts::post_register),
@@ -474,6 +476,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/health", get(routes::operate::admin_health))
         .route("/admin/health/test-mail", post(routes::operate::test_mail))
+        .route("/admin/database", get(routes::database::index))
+        .route("/admin/database/test", post(routes::database::test_target))
+        .route("/admin/database/migrate", post(routes::database::migrate))
         .route("/admin/activity", get(routes::operate::activity_log))
         .route(
             "/admin/plugins",

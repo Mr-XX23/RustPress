@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod admin;
 pub mod api;
 pub mod comments;
+pub mod database;
 pub mod discover;
 pub mod import;
 pub mod media;
@@ -32,7 +33,11 @@ use crate::users;
 
 pub async fn setup_gate(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    if path == "/setup" || path == "/health" || path.starts_with("/static/") {
+    if path == "/setup"
+        || path == "/setup/test-db"
+        || path == "/health"
+        || path.starts_with("/static/")
+    {
         return next.run(request).await;
     }
     match users::user_count(&state.pool).await {

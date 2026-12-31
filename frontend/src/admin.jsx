@@ -502,6 +502,7 @@ confirmDialog?.addEventListener("close", () => {
 document.addEventListener("submit", (e) => {
   const form = e.target;
   if (!(form instanceof HTMLFormElement)) return;
+  if (e.submitter instanceof HTMLElement && e.submitter.hasAttribute("formaction")) return;
   const msg = form.getAttribute("data-confirm-form");
   if (!msg || form.dataset.confirmed === "1") return;
   e.preventDefault();
@@ -897,3 +898,46 @@ document.querySelectorAll("[data-color-for]").forEach((swatch) => {
     }
   });
 });
+
+// First-Time Setup: SQLite vs PostgreSQL Toggle + Live Connection Test
+const setupForm = document.querySelector("[data-setup-form]");
+if (setupForm) {
+  const pgField = setupForm.querySelector("[data-pg-url-field]");
+  const pgInput = document.getElementById("postgres_url");
+  const testBtn = setupForm.querySelector("[data-setup-test-pg]");
+  const testStatus = setupForm.querySelector("[data-setup-test-status]");
+  const syncDbChoice = () => {
+    const selected = setupForm.querySelector('input[name="db_engine"]:checked');
+    const isPg = selected instanceof HTMLInputElement && selected.value === "postgres";
+    if (pgField instanceof HTMLElement) pgField.hidden = !isPg;
+    if (pgInput instanceof HTMLInputElement) pgInput.required = isPg;
+  };
+  setupForm.querySelectorAll("[data-db-choice]").forEach((radio) => {
+    radio.addEventListener("change", syncDbChoice);
+  });
+  syncDbChoice();
+
+  testBtn?.addEventListener("click", async () => {
+    const url = pgInput instanceof HTMLInputElement ? pgInput.value.trim() : "";
+    if (!url) {
+      if (testStatus) testStatus.textContent = "Enter a PostgreSQL URL first.";
+      return;
+    }
+    if (testStatus) testStatus.textContent = "Testing connection…";
+    try {
+      const res = await fetch("/setup/test-db", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postgres_url: url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (testStatus) {
+        testStatus.textContent = res.ok
+          ? data.message || "Connected!"
+          : data.error || "Connection failed.";
+      }
+    } catch {
+      if (testStatus) testStatus.textContent = "Connection test failed.";
+    }
+  });
+}

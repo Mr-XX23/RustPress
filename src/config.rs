@@ -22,16 +22,33 @@ impl Config {
         let database_env = env::var("RUSTPRESS_DATABASE")
             .ok()
             .filter(|v| !v.is_empty());
-        let postgres_url = database_env.as_ref().and_then(|value| {
-            if value.starts_with("postgres://") || value.starts_with("postgresql://") {
-                Some(value.clone())
-            } else {
-                None
-            }
-        });
+        let saved = if database_env.is_none() {
+            crate::db_migrate::load_saved_config(&data_dir)
+        } else {
+            None
+        };
+        let postgres_url = database_env
+            .as_ref()
+            .and_then(|value| {
+                if value.starts_with("postgres://") || value.starts_with("postgresql://") {
+                    Some(value.clone())
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                saved
+                    .as_ref()
+                    .filter(|s| s.engine == "postgres" && !s.url.trim().is_empty())
+                    .map(|s| s.url.trim().to_string())
+            });
         let database = match &database_env {
             Some(value) if postgres_url.is_none() => PathBuf::from(value),
-            _ => data_dir.join("rustpress.db"),
+            _ => saved
+                .as_ref()
+                .filter(|s| s.engine == "sqlite" && !s.path.trim().is_empty())
+                .map(|s| PathBuf::from(s.path.trim()))
+                .unwrap_or_else(|| data_dir.join("rustpress.db")),
         };
         let bind = env_or("RUSTPRESS_BIND", "127.0.0.1:8080")
             .parse()

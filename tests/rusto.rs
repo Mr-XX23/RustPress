@@ -1320,5 +1320,41 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert!(plugins_html.contains("Rusto Visual Builder"));
     assert!(plugins_html.contains("v1.5.0"));
 
+    // v2.8.0: Settings -> Database UI & lossless full-schema migration roundtrip
+    let db_page = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/admin/database")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(db_page.contains("Database &amp; Migration"));
+    assert!(db_page.contains("Migrate SQLite"));
+
+    let clone_db = dir.join("migrated_copy.db");
+    let src_rows = rustpress::db_migrate::total_rows(&pool).await.unwrap();
+    let report = rustpress::db_migrate::migrate_to_sqlite(&pool, &dir, &clone_db)
+        .await
+        .unwrap();
+    assert_eq!(report.tables_copied, 27);
+    assert_eq!(report.rows_copied, src_rows);
+    assert!(dir.join("db.json").exists());
+    let cloned_pool = rustpress::db_migrate::connect_sqlite_file(&clone_db)
+        .await
+        .unwrap();
+    assert_eq!(
+        rustpress::db_migrate::total_rows(&cloned_pool)
+            .await
+            .unwrap(),
+        src_rows
+    );
+    cloned_pool.close().await;
+
     let _ = std::fs::remove_dir_all(dir);
 }

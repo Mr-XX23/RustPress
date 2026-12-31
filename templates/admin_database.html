@@ -1,0 +1,104 @@
+{% extends "admin_base.html" %}
+{% block title %}Database &amp; Migration{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Database &amp; Migration</h1>
+      <p class="muted">Inspect your active database engine and migrate all pages, posts, CPTs, Rusto layouts, users, and settings between SQLite and PostgreSQL with one click.</p>
+    </div>
+  </div>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}
+  <p class="alert" role="alert">{{ error }}</p>
+  {% endif %}
+  {% if env_override %}
+  <p class="alert" role="alert"><code>RUSTPRESS_DATABASE</code> environment variable is currently set and overrides <code>data/db.json</code>. Update or unset it when restarting to use a migrated database.</p>
+  {% endif %}
+
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="db-status-caption">
+    <table>
+      <caption class="visually-hidden" id="db-status-caption">Active database summary</caption>
+      <thead>
+        <tr>
+          <th scope="col">Setting</th>
+          <th scope="col">Value</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row" data-label="Setting">Active engine</th>
+          <td data-label="Value"><strong>{{ active_engine }}</strong> · schema phase {{ schema_phase }}</td>
+          <td data-label="Status"><span class="badge published">Connected</span></td>
+        </tr>
+        <tr>
+          <th scope="row" data-label="Setting">Location</th>
+          <td data-label="Value"><code>{{ db_location }}</code></td>
+          <td data-label="Status"><span class="badge">{{ total_rows }} total rows</span></td>
+        </tr>
+        {% if !saved_engine.is_empty() %}
+        <tr>
+          <th scope="row" data-label="Setting">Next-boot config (<code>data/db.json</code>)</th>
+          <td data-label="Value"><code>{{ saved_engine }}</code></td>
+          <td data-label="Status">
+            {% if (saved_engine == "postgres" && !is_postgres) || (saved_engine == "sqlite" && is_postgres) %}
+            <span class="badge draft">Restart to activate</span>
+            {% else %}
+            <span class="badge published">Active</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if !is_postgres %}
+  <section class="panel">
+    <div>
+      <h2>Migrate SQLite &rarr; PostgreSQL</h2>
+      <p class="muted">Connects to your PostgreSQL server, applies all schema migrations automatically, copies all 27 tables (preserving every ID, page tree, Rusto layout, media record, and user password), resets PostgreSQL sequences, and updates <code>data/db.json</code>. Your SQLite file stays untouched as a backup.</p>
+    </div>
+    <form method="post" action="/admin/database/migrate" data-confirm-form="Migrate all {{ total_rows }} rows to PostgreSQL? Existing tables in the target PostgreSQL database will be overwritten with your current site data.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="target_engine" value="postgres">
+      <div class="field">
+        <label for="postgres_url">Target PostgreSQL Connection URL <span aria-hidden="true">*</span></label>
+        <input id="postgres_url" name="postgres_url" value="{{ target_input }}" placeholder="postgres://postgres:password@127.0.0.1:5432/rustpress" required autocapitalize="none" spellcheck="false">
+        <p class="hint">Create an empty PostgreSQL database first (e.g. <code>createdb rustpress</code>), then test and migrate.</p>
+      </div>
+      <div class="panel-foot-actions">
+        <button class="secondary" type="submit" formaction="/admin/database/test" formnovalidate>Test connection</button>
+        <button type="submit">Migrate all data to PostgreSQL</button>
+      </div>
+    </form>
+  </section>
+  {% else %}
+  <section class="panel">
+    <div>
+      <h2>Migrate PostgreSQL &rarr; SQLite</h2>
+      <p class="muted">Creates a portable single-file SQLite database containing all 27 tables from PostgreSQL (every page, CPT, Rusto layout, template, user, and redirect) and updates <code>data/db.json</code>. Your PostgreSQL database stays untouched as a backup.</p>
+    </div>
+    <form method="post" action="/admin/database/migrate" data-confirm-form="Migrate all {{ total_rows }} rows from PostgreSQL to SQLite?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="target_engine" value="sqlite">
+      <div class="field">
+        <label for="sqlite_path">Target SQLite File Path</label>
+        <input id="sqlite_path" name="sqlite_path" value="{% if target_input.is_empty() %}{{ default_sqlite_path }}{% else %}{{ target_input }}{% endif %}" autocapitalize="none" spellcheck="false">
+        <p class="hint">Leave the default path to write directly to <code>data/rustpress.db</code>.</p>
+      </div>
+      <div class="panel-foot-actions">
+        <button class="secondary" type="submit" formaction="/admin/database/test" formnovalidate>Test path</button>
+        <button type="submit">Migrate all data to SQLite</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Supported Engines</h2>
+    <p class="muted">RustPress natively ships with zero-config <strong>SQLite</strong> and production <strong>PostgreSQL</strong> drivers with automatic schema parity and one-click bidirectional migration. MySQL is not currently compiled into the binary; use SQLite for single-node sites or PostgreSQL for multi-worker / high-concurrency deployments.</p>
+  </section>
+{% endblock %}

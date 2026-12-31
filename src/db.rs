@@ -66,7 +66,7 @@ pub fn db_file_exists(path: &Path) -> bool {
     path.exists()
 }
 
-fn sqlite_url(path: &Path) -> Result<String, AppError> {
+pub(crate) fn sqlite_url(path: &Path) -> Result<String, AppError> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {

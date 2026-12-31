@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <script src="/static/theme.js"></script>
   <link rel="preload" href="/static/fonts/plus-jakarta.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/static/admin.css?v=2.7.3">
+  <link rel="stylesheet" href="/static/admin.css?v=2.8.0">
   <title>{% block title %}Admin{% endblock %} · RustPress</title>
 </head>
 <body class="admin-body">
@@ -66,7 +66,7 @@
           </li>
           <li><a href="/admin/plugins"{% if nav == "plugins" %} aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Plugins</a></li>
           <li>
-            <details class="nav-group"{% if nav == "settings" || nav == "security" || nav == "import" || nav == "health" || nav == "activity" || nav == "update" %} open data-active="1"{% endif %}>
+            <details class="nav-group"{% if nav == "settings" || nav == "database" || nav == "security" || nav == "import" || nav == "health" || nav == "activity" || nav == "update" %} open data-active="1"{% endif %}>
               <summary class="nav-group-toggle">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>Settings</span>
@@ -74,6 +74,7 @@
               </summary>
               <ul class="nav-sublist" role="list">
                 <li><a href="/admin/settings"{% if nav == "settings" %} aria-current="page"{% endif %}>General</a></li>
+                <li><a href="/admin/database"{% if nav == "database" %} aria-current="page"{% endif %}>Database</a></li>
                 <li><a href="/admin/security"{% if nav == "security" %} aria-current="page"{% endif %}>Security (2FA)</a></li>
                 <li><a href="/admin/import"{% if nav == "import" %} aria-current="page"{% endif %}>Import / Export</a></li>
                 <li><a href="/admin/health"{% if nav == "health" %} aria-current="page"{% endif %}>Site Health</a></li>
@@ -210,6 +211,6 @@
       <button type="button" class="danger" data-confirm-ok>Delete permanently</button>
     </div>
   </dialog>
-  <script src="/static/admin.js?v=2.7.3" defer></script>
+  <script src="/static/admin.js?v=2.8.0" defer></script>
 </body>
 </html>

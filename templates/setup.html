@@ -2,18 +2,51 @@
 {% block title %}Setup · RustPress{% endblock %}
 {% block content %}
   <h1>Set up RustPress</h1>
-  <p class="muted">Create the first admin account.</p>
+  <p class="muted">Choose your database engine and create the first administrator account.</p>
+  {% if !notice.is_empty() %}
+  <p class="notice" role="status">{{ notice }}</p>
+  {% endif %}
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <form method="post" action="/setup">
+  {% if !done_postgres %}
+  <form method="post" action="/setup" data-setup-form>
+    {% if !already_postgres %}
+    <fieldset class="choice-list setup-db-choices">
+      <legend>Database engine</legend>
+      <label class="setup-db-card">
+        <input type="radio" name="db_engine" value="sqlite"{% if db_engine != "postgres" %} checked{% endif %} data-db-choice>
+        <span>
+          <strong>SQLite (Default)</strong>
+          <small class="muted">Zero-config single file in <code>data/rustpress.db</code>. Migrate to PostgreSQL anytime.</small>
+        </span>
+      </label>
+      <label class="setup-db-card">
+        <input type="radio" name="db_engine" value="postgres"{% if db_engine == "postgres" %} checked{% endif %} data-db-choice>
+        <span>
+          <strong>PostgreSQL</strong>
+          <small class="muted">External PostgreSQL server for high-concurrency production.</small>
+        </span>
+      </label>
+    </fieldset>
+    <div class="field" data-pg-url-field{% if db_engine != "postgres" %} hidden{% endif %}>
+      <label for="postgres_url">PostgreSQL Connection URL</label>
+      <input id="postgres_url" name="postgres_url" value="{{ postgres_url }}" placeholder="postgres://user:password@127.0.0.1:5432/rustpress" autocapitalize="none" spellcheck="false">
+      <div class="row-actions">
+        <button class="secondary" type="button" data-setup-test-pg>Test connection</button>
+        <span class="hint" data-setup-test-status role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    {% else %}
+    <p class="notice" role="status">Connected to PostgreSQL via environment configuration.</p>
+    {% endif %}
     <div class="field">
-      <label for="login">Login</label>
-      <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="login">Admin Login</label>
+      <input id="login" name="login" value="{{ login }}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     </div>
     <div class="field">
-      <label for="email">Email</label>
-      <input id="email" name="email" type="email" autocomplete="email" required>
+      <label for="email">Admin Email</label>
+      <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" required>
     </div>
     <div class="field">
       <label for="password">Password</label>
@@ -23,6 +56,7 @@
       </div>
       <p class="hint" id="password-hint">Eight or more characters.</p>
     </div>
-    <button type="submit">Create admin</button>
+    <button type="submit">Complete setup</button>
   </form>
+  {% endif %}
 {% endblock %}
