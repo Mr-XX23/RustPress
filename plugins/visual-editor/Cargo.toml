@@ -1,8 +1,8 @@
 [package]
 name = "rustpress-visual-editor"
-version = "1.0.0"
+version = "1.5.0"
 edition = "2024"
-description = "Official RustPress visual editor plugin"
+description = "Official Rusto Visual Builder plugin for RustPress"
 
 [dependencies]
 ammonia = "4.2.7"

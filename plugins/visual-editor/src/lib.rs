@@ -14,6 +14,8 @@ pub use render::{CollectionItem, LinkItem, PostCard, RenderContext, Rendered, es
 pub use widgets::{WIDGETS, catalog_json};
 
 pub const PLUGIN_ID: &str = "visual-editor";
+pub const PLUGIN_NAME: &str = "Rusto Visual Builder";
+pub const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const EDITOR_CSS: &str = include_str!("../assets/editor.css");
 pub const EDITOR_JS: &str = include_str!("../assets/editor.js");
 pub const PUBLIC_CSS: &str = include_str!("../assets/public.css");

@@ -1303,5 +1303,22 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert!(summary.posts >= 2);
     assert!(summary.redirects >= 1);
 
+    // v2.7.4: Built-in Rusto plugin version & name auto-synced from crate metadata
+    let plugins_html = body_string(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/admin/plugins")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(plugins_html.contains("Rusto Visual Builder"));
+    assert!(plugins_html.contains("v1.5.0"));
+
     let _ = std::fs::remove_dir_all(dir);
 }

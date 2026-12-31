@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "rustpress"
-version = "2.7.3"
+version = "2.7.4"
 dependencies = [
  "ammonia",
  "argon2",
@@ -2307,7 +2307,7 @@ dependencies = [
 
 [[package]]
 name = "rustpress-visual-editor"
-version = "1.0.0"
+version = "1.5.0"
 dependencies = [
  "ammonia",
  "serde",

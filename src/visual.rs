@@ -16,6 +16,16 @@ use crate::users;
 
 pub const PLUGIN_ID: &str = rustpress_visual_editor::PLUGIN_ID;
 
+pub async fn sync_plugin_meta(pool: &Pool) -> Result<(), AppError> {
+    sqlx::query("UPDATE plugins SET name = $1, version = $2 WHERE id = $3")
+        .bind(rustpress_visual_editor::PLUGIN_NAME)
+        .bind(rustpress_visual_editor::PLUGIN_VERSION)
+        .bind(PLUGIN_ID)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn enabled(pool: &Pool) -> Result<bool, AppError> {
     let flag: Option<i64> = sqlx::query_scalar("SELECT enabled FROM plugins WHERE id = $1")
         .bind(PLUGIN_ID)

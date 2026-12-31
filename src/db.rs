@@ -51,6 +51,7 @@ pub async fn connect(config: &Config) -> Result<Pool, AppError> {
     } else {
         sqlx::migrate!("./migrations").run(&pool).await?;
     }
+    crate::visual::sync_plugin_meta(&pool).await?;
     Ok(pool)
 }
 
