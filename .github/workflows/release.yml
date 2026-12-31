@@ -66,6 +66,6 @@ jobs:
           tar -czf "dist/rustpress-${TAG}-${{ matrix.target }}.tar.gz" -C dist/stage .
 
       - name: Upload asset to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/rustpress-*
