@@ -504,6 +504,72 @@ html.admin-root:has(> head > meta[name="color-scheme"][content="dark"]) {
     background: var(--brand);
   }
 
+  /* Collapsible Sidebar Submenus */
+  .nav-group {
+    display: block;
+  }
+  .nav-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-block-size: 2rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: 8px;
+    color: var(--ink-secondary);
+    font-size: 0.85rem;
+    font-weight: 550;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .nav-group-toggle::-webkit-details-marker {
+    display: none;
+  }
+  .nav-group-toggle > svg:first-child {
+    flex-shrink: 0;
+    inline-size: 1rem;
+    block-size: 1rem;
+    opacity: 0.72;
+    transition: opacity 140ms ease;
+  }
+  .nav-group-toggle:hover {
+    background: var(--surface-hover);
+    color: var(--ink-primary);
+  }
+  .nav-group-toggle:hover > svg:first-child,
+  .nav-group[data-active="1"] > .nav-group-toggle > svg:first-child {
+    opacity: 1;
+  }
+  .nav-group[data-active="1"] > .nav-group-toggle {
+    color: var(--ink-primary);
+    font-weight: 650;
+  }
+  .nav-chevron {
+    margin-inline-start: auto;
+    inline-size: 0.85rem;
+    block-size: 0.85rem;
+    opacity: 0.55;
+    transition: transform 150ms ease, opacity 150ms ease;
+  }
+  .nav-group[open] > .nav-group-toggle .nav-chevron {
+    transform: rotate(90deg);
+    opacity: 0.85;
+  }
+  .nav-sublist {
+    display: grid;
+    gap: 2px;
+    margin: 0.2rem 0 0.25rem 1.05rem;
+    padding: 0.1rem 0 0.1rem 0.65rem;
+    list-style: none;
+    border-inline-start: 1px solid var(--border-subtle);
+  }
+  .nav-sublist a {
+    min-block-size: 1.85rem;
+    padding: 0.22rem 0.6rem;
+    font-size: 0.815rem;
+  }
+
   .admin-nav-foot {
     display: grid;
     gap: 0.55rem;
