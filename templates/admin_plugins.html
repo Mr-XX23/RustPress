@@ -4,40 +4,54 @@
   <div class="page-head">
     <div>
       <h1>Plugins</h1>
-      <p class="muted">WASM modules run on internal hooks. Publish runs: {{ publish_runs }}. Enable Visual Editor, then open a saved post and choose Edit with Visual Editor. Markdown stays the default body.</p>
+      <p class="muted">Manage built-in and WebAssembly (WASM) extension modules. Publish hook runs: {{ publish_runs }}.</p>
     </div>
+    <button type="button" data-open-dialog="plugin-install-modal">
+      <svg aria-hidden="true" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Install plugin
+    </button>
   </div>
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <section class="panel">
-    <h2>Installed</h2>
-    {% if items.is_empty() %}
-    <p class="muted">No plugins yet.</p>
-    {% else %}
-    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="plugins-table-caption">
+  {% if items.is_empty() %}
+  <div class="empty-state panel">
+    <h2>No plugins installed</h2>
+    <p class="muted">Upload a WASM plugin module to extend hooks, content filters, or editors.</p>
+    <p><button type="button" data-open-dialog="plugin-install-modal">Install WASM plugin</button></p>
+  </div>
+  {% else %}
+  <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="plugins-table-caption">
     <table>
       <caption class="visually-hidden" id="plugins-table-caption">Installed plugins</caption>
       <thead>
-        <tr><th scope="col">Name</th><th scope="col">Id</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Id</th>
+          <th scope="col">Version</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="col-actions">Actions</th>
+        </tr>
       </thead>
       <tbody>
         {% for item in items %}
         <tr>
           <th scope="row" data-label="Name">{{ item.name }}</th>
           <td data-label="Id"><code>{{ item.id }}</code></td>
-          <td data-label="Version">{{ item.version }}</td>
+          <td data-label="Version"><span class="badge">v{{ item.version }}</span></td>
           <td data-label="Status">{% if item.enabled %}<span class="badge published">Enabled</span>{% else %}<span class="badge draft">Disabled</span>{% endif %}</td>
-          <td data-label="Actions">
-            <div class="row-actions">
+          <td data-label="Actions" class="col-actions">
+            <div class="icon-actions">
               <form method="post" action="{% if item.enabled %}/admin/plugins/{{ item.id }}/disable{% else %}/admin/plugins/{{ item.id }}/enable{% endif %}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="secondary" type="submit">{% if item.enabled %}Disable{% else %}Enable{% endif %}<span class="visually-hidden"> {{ item.name }}</span></button>
+                <button class="secondary button-sm" type="submit">{% if item.enabled %}Disable{% else %}Enable{% endif %}<span class="visually-hidden"> {{ item.name }}</span></button>
               </form>
               {% if !item.wasm_path.is_empty() %}
-              <form method="post" action="/admin/plugins/{{ item.id }}/delete">
+              <form method="post" action="/admin/plugins/{{ item.id }}/delete" data-confirm-form="Uninstall plugin &ldquo;{{ item.name }}&rdquo;?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="danger" type="submit">Uninstall<span class="visually-hidden"> {{ item.name }}</span></button>
+                <button class="icon-btn is-danger" type="submit" aria-label="Uninstall {{ item.name }}" data-tooltip="Uninstall" title="Uninstall">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                </button>
               </form>
               {% endif %}
             </div>
@@ -46,31 +60,45 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+  {% endif %}
+
+  <dialog id="plugin-install-modal" class="admin-modal admin-modal-sm" closedby="any" aria-labelledby="plugin-install-title">
+    <div class="admin-modal-head">
+      <div>
+        <h1 id="plugin-install-title">Install WASM Plugin</h1>
+        <p class="muted">Supports action hooks, content/title filters, or custom editors (max 2 MiB).</p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close" data-tooltip="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </div>
-    {% endif %}
-  </section>
-  <section class="panel">
-    <h2>Install WASM plugin</h2>
-    <p class="hint">Plugins can export action hooks (<code>on_publish</code>, <code>on_comment</code>, <code>on_login</code>, <code>on_upload</code> — zero-arg or <code>(ptr, len)</code> with JSON payload), content/title filters (<code>filter_content</code>, <code>filter_title</code>), or <code>editor_html</code>. Max 2&nbsp;MiB.</p>
-    <form method="post" action="/admin/plugins" enctype="multipart/form-data">
+    <form class="admin-modal-form" method="post" action="/admin/plugins" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="field">
-        <label for="plugin_id">Plugin id</label>
-        <input id="plugin_id" name="plugin_id" required pattern="[a-z0-9-]+" autocapitalize="none">
+      <div class="admin-modal-body">
+        <div class="field">
+          <label for="plugin_id">Plugin ID <span aria-hidden="true">*</span></label>
+          <input id="plugin_id" name="plugin_id" required pattern="[a-z0-9-]+" autocapitalize="none" placeholder="my-plugin" autofocus>
+        </div>
+        <div class="modal-grid-2">
+          <div class="field">
+            <label for="name">Name <span aria-hidden="true">*</span></label>
+            <input id="name" name="name" required placeholder="My Plugin">
+          </div>
+          <div class="field">
+            <label for="version">Version <span aria-hidden="true">*</span></label>
+            <input id="version" name="version" value="0.1.0" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="wasm">WASM module (.wasm) <span aria-hidden="true">*</span></label>
+          <input id="wasm" name="wasm" type="file" accept=".wasm,application/wasm" required>
+        </div>
       </div>
-      <div class="field">
-        <label for="name">Name</label>
-        <input id="name" name="name" required>
+      <div class="admin-modal-foot admin-modal-foot-end">
+        <button type="button" class="secondary" data-close-modal>Cancel</button>
+        <button type="submit">Install plugin</button>
       </div>
-      <div class="field">
-        <label for="version">Version</label>
-        <input id="version" name="version" value="0.1.0" required>
-      </div>
-      <div class="field">
-        <label for="wasm">WASM file</label>
-        <input id="wasm" name="wasm" type="file" accept=".wasm,application/wasm" required>
-      </div>
-      <p><button type="submit">Install</button></p>
     </form>
-  </section>
+  </dialog>
 {% endblock %}

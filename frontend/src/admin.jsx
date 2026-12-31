@@ -724,3 +724,176 @@ if (termModal instanceof HTMLDialogElement && termForm instanceof HTMLFormElemen
     });
   });
 }
+
+// Generic [data-open-dialog="<id>"] modal trigger + [data-auto-open="1"]
+document.querySelectorAll('dialog[data-auto-open="1"]').forEach((dlg) => {
+  if (dlg instanceof HTMLDialogElement && !dlg.open) dlg.showModal();
+});
+
+document.addEventListener("click", (e) => {
+  const trigger = e.target instanceof Element ? e.target.closest("[data-open-dialog]") : null;
+  if (!trigger) return;
+  const id = trigger.getAttribute("data-open-dialog") || "";
+  const dlg = id ? document.getElementById(id) : null;
+  if (dlg instanceof HTMLDialogElement && !dlg.open) {
+    dlg.showModal();
+    const first = dlg.querySelector("[autofocus], input:not([type='hidden']), select, textarea");
+    if (first instanceof HTMLElement) first.focus();
+  }
+});
+
+// Copy-to-clipboard buttons ([data-copy-text])
+document.addEventListener("click", async (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-copy-text]") : null;
+  if (!btn) return;
+  const text = btn.getAttribute("data-copy-text") || "";
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    const prevTip = btn.getAttribute("data-tooltip");
+    if (prevTip) {
+      btn.setAttribute("data-tooltip", "Copied!");
+      setTimeout(() => btn.setAttribute("data-tooltip", prevTip), 1400);
+    } else {
+      const prevText = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => {
+        btn.textContent = prevText;
+      }, 1400);
+    }
+  } catch {
+    // ignore clipboard restrictions
+  }
+});
+
+// Format human-readable file sizes on Media cards
+document.querySelectorAll("[data-format-bytes]").forEach((el) => {
+  const raw = Number(el.getAttribute("data-format-bytes") || "0");
+  if (!Number.isFinite(raw) || raw <= 0) return;
+  const fmt =
+    raw >= 1024 * 1024
+      ? `${(raw / (1024 * 1024)).toFixed(1)} MB`
+      : raw >= 1024
+        ? `${Math.round(raw / 1024)} KB`
+        : `${raw} B`;
+  const mime = (el.textContent || "").split("·")[0]?.trim() || "";
+  el.textContent = mime ? `${mime.replace(/^image\//, "").toUpperCase()} · ${fmt}` : fmt;
+});
+
+// Media Detail & Edit Modal
+const mediaDetailModal = document.getElementById("media-detail-modal");
+const mediaDetailForm = document.getElementById("media-detail-form");
+if (mediaDetailModal instanceof HTMLDialogElement && mediaDetailForm instanceof HTMLFormElement) {
+  const imgWrap = document.getElementById("media-detail-preview-wrap");
+  const imgEl = document.getElementById("media-detail-img");
+  const metaEl = document.getElementById("media-detail-meta");
+  const nameEl = document.getElementById("media-detail-name");
+  const altEl = document.getElementById("media-detail-alt");
+  const urlEl = document.getElementById("media-detail-url");
+  const mdEl = document.getElementById("media-detail-md");
+  const openEl = document.getElementById("media-detail-open");
+  const copyUrlBtn = document.getElementById("media-detail-copy-url");
+  const copyMdBtn = document.getElementById("media-detail-copy-md");
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("[data-open-media-detail]") : null;
+    if (!btn) return;
+    mediaDetailForm.action = btn.getAttribute("data-media-action") || "";
+    const url = btn.getAttribute("data-media-url") || "";
+    const preview = btn.getAttribute("data-media-preview") || url;
+    const isImg = btn.getAttribute("data-media-is-image") === "1";
+    const bytes = Number(btn.getAttribute("data-media-bytes") || "0");
+    const sizeText =
+      bytes >= 1024 * 1024
+        ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+        : bytes >= 1024
+          ? `${Math.round(bytes / 1024)} KB`
+          : `${bytes} B`;
+    if (metaEl) metaEl.textContent = `${btn.getAttribute("data-media-mime") || ""} · ${sizeText}`;
+    if (imgWrap) imgWrap.hidden = !isImg;
+    if (imgEl instanceof HTMLImageElement) {
+      imgEl.src = isImg ? preview : "";
+      imgEl.alt = btn.getAttribute("data-media-alt") || "";
+    }
+    if (nameEl instanceof HTMLInputElement) nameEl.value = btn.getAttribute("data-media-name") || "";
+    if (altEl instanceof HTMLInputElement) altEl.value = btn.getAttribute("data-media-alt") || "";
+    if (urlEl instanceof HTMLInputElement) urlEl.value = url;
+    if (mdEl instanceof HTMLInputElement) mdEl.value = btn.getAttribute("data-media-markdown") || "";
+    if (openEl instanceof HTMLAnchorElement) openEl.href = url;
+    if (copyUrlBtn) copyUrlBtn.setAttribute("data-copy-text", url);
+    if (copyMdBtn) copyMdBtn.setAttribute("data-copy-text", btn.getAttribute("data-media-markdown") || "");
+    if (!mediaDetailModal.open) mediaDetailModal.showModal();
+  });
+}
+
+// Types: Quick "+ Add field" button pre-selects the clicked type
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-add-field-for]") : null;
+  if (!btn) return;
+  const slug = btn.getAttribute("data-add-field-for") || "";
+  const modal = document.getElementById("field-add-modal");
+  const select = document.getElementById("field_type");
+  if (select instanceof HTMLSelectElement && slug) select.value = slug;
+  if (modal instanceof HTMLDialogElement && !modal.open) {
+    modal.showModal();
+    const labelInput = document.getElementById("field_label");
+    if (labelInput instanceof HTMLInputElement) labelInput.focus();
+  }
+});
+
+// Users: Delete User Modal with Reassign Dropdown
+const userDelModal = document.getElementById("user-delete-modal");
+const userDelForm = document.getElementById("user-delete-form");
+const userDelDesc = document.getElementById("user-delete-desc");
+const userDelSelect = document.getElementById("user-delete-reassign");
+if (userDelModal instanceof HTMLDialogElement && userDelForm instanceof HTMLFormElement) {
+  document.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("[data-delete-user]") : null;
+    if (!btn) return;
+    const uid = btn.getAttribute("data-user-id") || "";
+    const login = btn.getAttribute("data-user-login") || "this user";
+    userDelForm.action = `/admin/users/${uid}/delete`;
+    if (userDelDesc) {
+      userDelDesc.textContent = `Delete "${login}"? Optionally reassign their posts to another account.`;
+    }
+    if (userDelSelect instanceof HTMLSelectElement) {
+      userDelSelect.value = "0";
+      [...userDelSelect.options].forEach((opt) => {
+        opt.hidden = opt.getAttribute("data-option-uid") === uid;
+      });
+    }
+    if (!userDelModal.open) userDelModal.showModal();
+  });
+}
+
+// Comments: Reply Modal
+const replyModal = document.getElementById("comment-reply-modal");
+const replyForm = document.getElementById("comment-reply-form");
+const replyAuthor = document.getElementById("reply-modal-author");
+const replyBody = document.getElementById("reply-modal-body");
+if (replyModal instanceof HTMLDialogElement && replyForm instanceof HTMLFormElement) {
+  document.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("[data-reply-comment]") : null;
+    if (!btn) return;
+    replyForm.action = btn.getAttribute("data-reply-action") || "";
+    if (replyAuthor) replyAuthor.textContent = `Replying to ${btn.getAttribute("data-reply-author") || "commenter"}`;
+    if (replyBody instanceof HTMLTextAreaElement) replyBody.value = "";
+    if (!replyModal.open) replyModal.showModal();
+    if (replyBody instanceof HTMLTextAreaElement) replyBody.focus();
+  });
+}
+
+// Theme Customizer: Synchronized Color Swatch <-> Hex Input
+document.querySelectorAll("[data-color-for]").forEach((swatch) => {
+  if (!(swatch instanceof HTMLInputElement)) return;
+  const target = document.getElementById(swatch.getAttribute("data-color-for") || "");
+  if (!(target instanceof HTMLInputElement)) return;
+  swatch.addEventListener("input", () => {
+    target.value = swatch.value;
+  });
+  target.addEventListener("input", () => {
+    if (/^#[0-9a-fA-F]{6}$/.test(target.value.trim())) {
+      swatch.value = target.value.trim();
+    }
+  });
+});

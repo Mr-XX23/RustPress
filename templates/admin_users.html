@@ -4,9 +4,12 @@
   <div class="page-head">
     <div>
       <h1>Users</h1>
-      <p class="muted">Create subscriber, contributor, author, editor, and admin accounts.</p>
+      <p class="muted">Create and manage subscriber, contributor, author, editor, and admin accounts.</p>
     </div>
-    <a class="button" href="/admin/users/new">Add user</a>
+    <a class="button" href="/admin/users/new">
+      <svg aria-hidden="true" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Add user
+    </a>
   </div>
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
@@ -19,31 +22,34 @@
           <th scope="col">Login</th>
           <th scope="col">Email</th>
           <th scope="col">Role</th>
-          <th scope="col">Actions</th>
+          <th scope="col" class="col-actions">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for item in items %}
         <tr>
-          <th scope="row" data-label="Login">{{ item.login }}</th>
+          <th scope="row" data-label="Login">
+            <a class="row-title-link" href="/admin/users/{{ item.id }}">{{ item.login }}</a>
+          </th>
           <td data-label="Email">{{ item.email }}</td>
-          <td data-label="Role"><span class="badge">{{ item.role }}</span></td>
-          <td data-label="Actions">
-            <div class="row-actions">
-              <a class="button button-secondary" href="/admin/users/{{ item.id }}">Edit<span class="visually-hidden"> {{ item.login }}</span></a>
-              <form method="post" action="/admin/users/{{ item.id }}/delete">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <label class="visually-hidden" for="reassign-{{ item.id }}">Reassign content to</label>
-                <select id="reassign-{{ item.id }}" name="reassign_to" aria-label="Reassign content to">
-                  <option value="0">No reassign</option>
-                  {% for other in items %}
-                  {% if other.id != item.id %}
-                  <option value="{{ other.id }}">Reassign to {{ other.login }}</option>
-                  {% endif %}
-                  {% endfor %}
-                </select>
-                <button class="danger" type="submit">Delete<span class="visually-hidden"> {{ item.login }}</span></button>
-              </form>
+          <td data-label="Role"><span class="badge {% if item.role == "admin" %}published{% endif %}">{{ item.role }}</span></td>
+          <td data-label="Actions" class="col-actions">
+            <div class="icon-actions">
+              <a class="icon-btn" href="/admin/users/{{ item.id }}" aria-label="Edit {{ item.login }}" data-tooltip="Edit" title="Edit">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+              </a>
+              <button
+                type="button"
+                class="icon-btn is-danger"
+                aria-label="Delete {{ item.login }}"
+                data-tooltip="Delete"
+                title="Delete"
+                data-delete-user
+                data-user-id="{{ item.id }}"
+                data-user-login="{{ item.login }}"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+              </button>
             </div>
           </td>
         </tr>
@@ -51,4 +57,34 @@
       </tbody>
     </table>
   </div>
+
+  <dialog id="user-delete-modal" class="admin-modal admin-modal-sm" closedby="any" aria-labelledby="user-delete-title">
+    <div class="admin-modal-head">
+      <div>
+        <h1 id="user-delete-title">Delete User</h1>
+        <p class="muted" id="user-delete-desc">Choose whether to reassign their posts before deleting.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close" data-tooltip="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <form id="user-delete-form" class="admin-modal-form" method="post" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="admin-modal-body">
+        <div class="field">
+          <label for="user-delete-reassign">Reassign existing content</label>
+          <select id="user-delete-reassign" name="reassign_to">
+            <option value="0">Do not reassign</option>
+            {% for other in items %}
+            <option value="{{ other.id }}" data-option-uid="{{ other.id }}">Reassign to {{ other.login }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="admin-modal-foot admin-modal-foot-end">
+        <button type="button" class="secondary" data-close-modal autofocus>Cancel</button>
+        <button type="submit" class="danger">Delete user</button>
+      </div>
+    </form>
+  </dialog>
 {% endblock %}

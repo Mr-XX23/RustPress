@@ -4,52 +4,116 @@
   <div class="page-head">
     <div>
       <h1>Themes</h1>
-      <p class="muted">Switch the active public theme or customize colors, typography, layout width, and custom CSS.</p>
+      <p class="muted">Switch your site’s active theme and fine-tune colors, typography, layout width, and custom CSS.</p>
     </div>
+    <a class="button button-secondary" href="/" target="_blank" rel="noreferrer">
+      <svg aria-hidden="true" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+      Preview site
+    </a>
   </div>
   {% if saved %}
-  <p class="notice" role="status">Theme saved.</p>
+  <p class="notice" role="status">Theme changes saved.</p>
   {% endif %}
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
-  <form class="panel" method="post" action="/admin/themes">
-    <h2>Installed themes</h2>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <fieldset class="choice-list">
-      <legend class="visually-hidden">Active theme</legend>
+
+  <section class="theme-section" aria-labelledby="themes-gallery-heading">
+    <div class="section-subhead">
+      <h2 id="themes-gallery-heading">Installed themes</h2>
+      <span class="muted">{{ themes.len() }} available</span>
+    </div>
+    <div class="theme-gallery-grid">
       {% for theme in themes %}
-      <label>
-        <input type="radio" name="theme" value="{{ theme.slug }}"{% if theme.active %} checked{% endif %}>
-        <span>
-          <strong>{{ theme.name }}</strong>
-          <code>{{ theme.slug }}</code>
-          <span class="badge">v{{ theme.version }}</span>
-          {% if !theme.parent.is_empty() %}<span class="muted">· child of {{ theme.parent }}</span>{% endif %}
-          {% if !theme.author.is_empty() %}<span class="muted">· by {{ theme.author }}</span>{% endif %}
-          {% if !theme.description.is_empty() %}<br><span class="hint">{{ theme.description }}</span>{% endif %}
-        </span>
-      </label>
+      <article class="theme-card{% if theme.active %} is-active{% endif %}">
+        <div class="theme-preview theme-preview-{{ theme.slug }}" aria-hidden="true">
+          <div class="tp-chrome">
+            <span></span><span></span><span></span>
+            <div class="tp-url">rustpress.local</div>
+          </div>
+          <div class="tp-nav">
+            <span class="tp-brand"></span>
+            <div class="tp-links"><span></span><span></span><span></span></div>
+          </div>
+          <div class="tp-hero">
+            <div class="tp-title"></div>
+            <div class="tp-sub"></div>
+            <div class="tp-cta"></div>
+          </div>
+          <div class="tp-cards">
+            <div></div><div></div><div></div>
+          </div>
+        </div>
+        <div class="theme-card-body">
+          <div class="theme-card-head">
+            <div>
+              <h3>{{ theme.name }}</h3>
+              <p class="theme-meta-line">
+                <code>{{ theme.slug }}</code>
+                <span class="badge">v{{ theme.version }}</span>
+                {% if !theme.author.is_empty() %}<span class="muted">by {{ theme.author }}</span>{% endif %}
+              </p>
+            </div>
+            {% if theme.active %}
+            <span class="badge published">Active</span>
+            {% endif %}
+          </div>
+          {% if !theme.description.is_empty() %}
+          <p class="theme-desc muted">{{ theme.description }}</p>
+          {% endif %}
+          {% if !theme.parent.is_empty() %}
+          <p class="hint">Child theme of <code>{{ theme.parent }}</code></p>
+          {% endif %}
+        </div>
+        <div class="theme-card-foot">
+          {% if theme.active %}
+          <span class="theme-active-label">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            Currently active
+          </span>
+          <a class="button button-secondary button-sm" href="#theme-customizer">Customize</a>
+          {% else %}
+          <form method="post" action="/admin/themes">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="theme" value="{{ theme.slug }}">
+            <button type="submit" class="button-sm">Activate theme</button>
+          </form>
+          {% endif %}
+        </div>
+      </article>
       {% endfor %}
-    </fieldset>
-    <p><button type="submit">Save theme</button></p>
-  </form>
-  <form class="panel" method="post" action="/admin/themes/customize">
-    <h2>Theme Customizer</h2>
-    <p class="muted">Overrides apply live on <code>/theme.css</code> across the active theme. Leave color fields blank to inherit the theme defaults.</p>
+    </div>
+  </section>
+
+  <form id="theme-customizer" class="panel customizer-panel" method="post" action="/admin/themes/customize">
+    <div class="customizer-head">
+      <div>
+        <h2>Theme Customizer</h2>
+        <p class="muted">Live overrides served via <code>/theme.css</code> across the active theme. Leave color fields blank to inherit defaults.</p>
+      </div>
+    </div>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="media-upload-grid">
+    <div class="customizer-grid">
       <div class="field">
-        <label for="accent_color">Accent color (#RRGGBB)</label>
-        <input id="accent_color" name="accent_color" value="{{ customizer.accent_color }}" placeholder="#3b6cf4" maxlength="7">
+        <label for="accent_color">Accent color</label>
+        <div class="color-picker-row">
+          <input type="color" class="color-swatch" data-color-for="accent_color" value="{% if customizer.accent_color.is_empty() %}#3b6cf4{% else %}{{ customizer.accent_color }}{% endif %}" aria-label="Pick accent color">
+          <input id="accent_color" name="accent_color" value="{{ customizer.accent_color }}" placeholder="#3b6cf4" maxlength="7" spellcheck="false">
+        </div>
       </div>
       <div class="field">
-        <label for="bg_color">Background color (#RRGGBB)</label>
-        <input id="bg_color" name="bg_color" value="{{ customizer.bg_color }}" placeholder="#ffffff" maxlength="7">
+        <label for="bg_color">Background color</label>
+        <div class="color-picker-row">
+          <input type="color" class="color-swatch" data-color-for="bg_color" value="{% if customizer.bg_color.is_empty() %}#ffffff{% else %}{{ customizer.bg_color }}{% endif %}" aria-label="Pick background color">
+          <input id="bg_color" name="bg_color" value="{{ customizer.bg_color }}" placeholder="#ffffff" maxlength="7" spellcheck="false">
+        </div>
       </div>
       <div class="field">
-        <label for="text_color">Text color (#RRGGBB)</label>
-        <input id="text_color" name="text_color" value="{{ customizer.text_color }}" placeholder="#172033" maxlength="7">
+        <label for="text_color">Text color</label>
+        <div class="color-picker-row">
+          <input type="color" class="color-swatch" data-color-for="text_color" value="{% if customizer.text_color.is_empty() %}#172033{% else %}{{ customizer.text_color }}{% endif %}" aria-label="Pick text color">
+          <input id="text_color" name="text_color" value="{{ customizer.text_color }}" placeholder="#172033" maxlength="7" spellcheck="false">
+        </div>
       </div>
       <div class="field">
         <label for="font_family">Font family</label>
@@ -72,11 +136,11 @@
     </div>
     <div class="field">
       <label for="custom_css">Additional CSS</label>
-      <textarea id="custom_css" name="custom_css" rows="6" placeholder=".site-header { border-bottom: 1px solid #e2e8f0; }">{{ customizer.custom_css }}</textarea>
+      <textarea id="custom_css" class="code-textarea" name="custom_css" rows="6" spellcheck="false" placeholder=".site-header { border-bottom: 1px solid #e2e8f0; }">{{ customizer.custom_css }}</textarea>
     </div>
-    <div class="row-actions">
-      <button type="submit">Save customizer</button>
+    <div class="panel-foot-actions">
       <button class="secondary" type="submit" name="reset" value="1">Reset to defaults</button>
+      <button type="submit">Save customizer</button>
     </div>
   </form>
 {% endblock %}

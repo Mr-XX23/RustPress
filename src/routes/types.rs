@@ -19,6 +19,7 @@ struct TypesTemplate {
     csrf_token: String,
     nav: &'static str,
     types: Vec<PostType>,
+    taxonomies: Vec<crate::types::Taxonomy>,
     error: String,
     saved: bool,
 }
@@ -258,6 +259,7 @@ async fn render_index(
         csrf_token: session.1,
         nav: "types",
         types: types::list_types(&state.pool).await?,
+        taxonomies: types::list_taxonomies(&state.pool).await?,
         error: error.to_string(),
         saved,
     }

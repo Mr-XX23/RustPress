@@ -6,18 +6,25 @@
       <h1>Menus</h1>
       <p class="muted">Manage header and footer navigation links, including nested sub-menu items.</p>
     </div>
+    <button type="button" data-open-dialog="menu-add-modal">
+      <svg aria-hidden="true" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Add menu link
+    </button>
   </div>
-  <nav class="filter-chips" aria-label="Menu location">
-    <a href="/admin/menus"{% if location == "primary" %} aria-current="page"{% endif %}>Primary (Header)</a>
-    <a href="/admin/menus?location=footer"{% if location == "footer" %} aria-current="page"{% endif %}>Footer</a>
-  </nav>
+  <div class="list-bar">
+    <nav class="filter-chips" aria-label="Menu location">
+      <a href="/admin/menus"{% if location == "primary" %} aria-current="page"{% endif %}>Primary (Header)</a>
+      <a href="/admin/menus?location=footer"{% if location == "footer" %} aria-current="page"{% endif %}>Footer</a>
+    </nav>
+  </div>
   {% if !error.is_empty() %}
   <p class="alert" role="alert">{{ error }}</p>
   {% endif %}
   {% if items.is_empty() %}
-  <div class="empty-state">
-    <h2>No menu items</h2>
-    <p class="muted">{% if location == "primary" %}The public header falls back to Home until you add a link.{% else %}Add links below to display a navigation list in the site footer.{% endif %}</p>
+  <div class="empty-state panel">
+    <h2>No menu items yet</h2>
+    <p class="muted">{% if location == "primary" %}The public header falls back to Home until you add a link.{% else %}Add links to display navigation in the site footer.{% endif %}</p>
+    <p><button type="button" data-open-dialog="menu-add-modal">Add first link</button></p>
   </div>
   {% else %}
   <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="menu-table-caption">
@@ -28,31 +35,37 @@
           <th scope="col">Label</th>
           <th scope="col">Parent</th>
           <th scope="col">Link</th>
-          <th scope="col">Actions</th>
+          <th scope="col" class="col-actions">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for item in items %}
         <tr>
-          <th scope="row" data-label="Label">{% if !item.parent_label.is_empty() %}↳ {% endif %}{{ item.label }}</th>
+          <th scope="row" data-label="Label">{% if !item.parent_label.is_empty() %}<span class="muted">↳</span> {% endif %}{{ item.label }}</th>
           <td data-label="Parent">{% if item.parent_label.is_empty() %}—{% else %}{{ item.parent_label }}{% endif %}</td>
           <td data-label="Link"><code>{{ item.href }}</code></td>
-          <td data-label="Actions">
-            <div class="row-actions">
+          <td data-label="Actions" class="col-actions">
+            <div class="icon-actions">
               <form method="post" action="/admin/menus/{{ item.id }}/up">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="location" value="{{ location }}">
-                <button class="secondary" type="submit">Up<span class="visually-hidden"> {{ item.label }}</span></button>
+                <button class="icon-btn" type="submit" aria-label="Move {{ item.label }} up" data-tooltip="Move up" title="Move up">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                </button>
               </form>
               <form method="post" action="/admin/menus/{{ item.id }}/down">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="location" value="{{ location }}">
-                <button class="secondary" type="submit">Down<span class="visually-hidden"> {{ item.label }}</span></button>
+                <button class="icon-btn" type="submit" aria-label="Move {{ item.label }} down" data-tooltip="Move down" title="Move down">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
               </form>
-              <form method="post" action="/admin/menus/{{ item.id }}/delete">
+              <form method="post" action="/admin/menus/{{ item.id }}/delete" data-confirm-form="Remove &ldquo;{{ item.label }}&rdquo; from the {{ location }} menu?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="location" value="{{ location }}">
-                <button class="danger" type="submit">Remove<span class="visually-hidden"> {{ item.label }}</span></button>
+                <button class="icon-btn is-danger" type="submit" aria-label="Remove {{ item.label }}" data-tooltip="Remove" title="Remove">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                </button>
               </form>
             </div>
           </td>
@@ -62,37 +75,53 @@
     </table>
   </div>
   {% endif %}
-  <form class="panel" method="post" action="/admin/menus" aria-labelledby="add-menu-heading">
-    <h2 id="add-menu-heading">Add link</h2>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="location" value="{{ location }}">
-    <div class="field">
-      <label for="label">Label <span aria-hidden="true">*</span></label>
-      <input id="label" name="label" required maxlength="80">
+
+  <dialog id="menu-add-modal" class="admin-modal admin-modal-sm" closedby="any" aria-labelledby="add-menu-heading"{% if !error.is_empty() %} data-auto-open="1"{% endif %}>
+    <div class="admin-modal-head">
+      <div>
+        <h1 id="add-menu-heading">Add Menu Link</h1>
+        <p class="muted">Adding to <strong>{{ location }}</strong> navigation.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close" data-tooltip="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </div>
-    <div class="field">
-      <label for="parent_id">Parent item</label>
-      <select id="parent_id" name="parent_id">
-        <option value="0">Top level</option>
-        {% for item in top_items %}
-        <option value="{{ item.id }}">{{ item.label }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="field">
-      <label for="url">URL</label>
-      <input id="url" name="url" maxlength="500" aria-describedby="url-hint" placeholder="/about">
-      <p class="hint" id="url-hint">A path starting with /, or an http(s) address. Leave blank if you pick a post or page.</p>
-    </div>
-    <div class="field">
-      <label for="post_id">Post or page</label>
-      <select id="post_id" name="post_id">
-        <option value="">Custom URL</option>
-        {% for target in targets %}
-        <option value="{{ target.id }}">{{ target.post_type }}: {{ target.title }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <p><button type="submit">Add to menu</button></p>
-  </form>
+    <form class="admin-modal-form" method="post" action="/admin/menus">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="location" value="{{ location }}">
+      <div class="admin-modal-body">
+        <div class="field">
+          <label for="label">Label <span aria-hidden="true">*</span></label>
+          <input id="label" name="label" required maxlength="80" placeholder="e.g. About Us" autofocus>
+        </div>
+        <div class="field">
+          <label for="parent_id">Parent item</label>
+          <select id="parent_id" name="parent_id">
+            <option value="0">Top level</option>
+            {% for item in top_items %}
+            <option value="{{ item.id }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="post_id">Link to post or page</label>
+          <select id="post_id" name="post_id">
+            <option value="">Custom URL</option>
+            {% for target in targets %}
+            <option value="{{ target.id }}">{{ target.post_type }}: {{ target.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="url">Custom URL</label>
+          <input id="url" name="url" maxlength="500" aria-describedby="url-hint" placeholder="/about or https://…">
+          <p class="hint" id="url-hint">Leave blank if you picked a post or page above.</p>
+        </div>
+      </div>
+      <div class="admin-modal-foot admin-modal-foot-end">
+        <button type="button" class="secondary" data-close-modal>Cancel</button>
+        <button type="submit">Add to menu</button>
+      </div>
+    </form>
+  </dialog>
 {% endblock %}
