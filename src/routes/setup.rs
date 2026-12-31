@@ -140,6 +140,7 @@ pub async fn post_setup(
                 engine: "postgres".into(),
                 url: pg_url.to_string(),
                 path: String::new(),
+                saved_at: crate::auth::now_rfc3339().unwrap_or_default(),
             },
         )?;
         return render_setup(

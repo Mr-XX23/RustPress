@@ -7,13 +7,15 @@ use sqlx::{AssertSqlSafe, Row};
 use crate::db::{Pool, sqlite_url};
 use crate::error::AppError;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SavedDbConfig {
     pub engine: String,
     #[serde(default)]
     pub url: String,
     #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub saved_at: String,
 }
 
 #[derive(Clone, Debug)]
@@ -28,8 +30,17 @@ pub fn config_path(data_dir: &Path) -> PathBuf {
     data_dir.join("db.json")
 }
 
+pub fn prev_config_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("db.prev.json")
+}
+
 pub fn load_saved_config(data_dir: &Path) -> Option<SavedDbConfig> {
     let raw = std::fs::read_to_string(config_path(data_dir)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn load_prev_config(data_dir: &Path) -> Option<SavedDbConfig> {
+    let raw = std::fs::read_to_string(prev_config_path(data_dir)).ok()?;
     serde_json::from_str(&raw).ok()
 }
 
@@ -39,6 +50,158 @@ pub fn save_config(data_dir: &Path, cfg: &SavedDbConfig) -> Result<(), AppError>
         .map_err(|e| AppError::Config(format!("db config serialize: {e}")))?;
     std::fs::write(config_path(data_dir), body)?;
     Ok(())
+}
+
+pub fn save_prev_config(data_dir: &Path, cfg: &SavedDbConfig) -> Result<(), AppError> {
+    std::fs::create_dir_all(data_dir)?;
+    let body = serde_json::to_string_pretty(cfg)
+        .map_err(|e| AppError::Config(format!("prev db config serialize: {e}")))?;
+    std::fs::write(prev_config_path(data_dir), body)?;
+    Ok(())
+}
+
+pub fn current_active_config(data_dir: &Path) -> SavedDbConfig {
+    let now = crate::auth::now_rfc3339().unwrap_or_default();
+    if crate::db::is_postgres() {
+        let url = std::env::var("RUSTPRESS_DATABASE")
+            .ok()
+            .filter(|v| v.starts_with("postgres://") || v.starts_with("postgresql://"))
+            .or_else(|| {
+                load_saved_config(data_dir)
+                    .filter(|s| s.engine == "postgres" && !s.url.trim().is_empty())
+                    .map(|s| s.url)
+            })
+            .unwrap_or_default();
+        SavedDbConfig {
+            engine: "postgres".into(),
+            url,
+            path: String::new(),
+            saved_at: now,
+        }
+    } else {
+        let path = load_saved_config(data_dir)
+            .filter(|s| s.engine == "sqlite" && !s.path.trim().is_empty())
+            .map(|s| s.path)
+            .unwrap_or_else(|| data_dir.join("rustpress.db").to_string_lossy().to_string());
+        SavedDbConfig {
+            engine: "sqlite".into(),
+            url: String::new(),
+            path,
+            saved_at: now,
+        }
+    }
+}
+
+pub fn describe_config(cfg: &SavedDbConfig, data_dir: &Path) -> String {
+    if cfg.engine == "postgres" {
+        if cfg.url.trim().is_empty() {
+            "PostgreSQL".into()
+        } else {
+            format!("PostgreSQL ({})", mask_postgres_url(&cfg.url))
+        }
+    } else {
+        let p = if cfg.path.trim().is_empty() {
+            data_dir.join("rustpress.db").to_string_lossy().to_string()
+        } else {
+            cfg.path.clone()
+        };
+        format!("SQLite ({p})")
+    }
+}
+
+pub fn revert_target(data_dir: &Path) -> Option<SavedDbConfig> {
+    if let Some(prev) = load_prev_config(data_dir) {
+        return Some(prev);
+    }
+    let is_pg = crate::db::is_postgres();
+    if is_pg {
+        let default_sqlite = data_dir.join("rustpress.db");
+        if default_sqlite.exists() {
+            return Some(SavedDbConfig {
+                engine: "sqlite".into(),
+                url: String::new(),
+                path: default_sqlite.to_string_lossy().to_string(),
+                saved_at: String::new(),
+            });
+        }
+    }
+    if let Some(saved) = load_saved_config(data_dir) {
+        let pending_mismatch =
+            (saved.engine == "postgres" && !is_pg) || (saved.engine == "sqlite" && is_pg);
+        if pending_mismatch {
+            return Some(current_active_config(data_dir));
+        }
+    }
+    None
+}
+
+pub async fn revert_to_previous(data_dir: &Path) -> Result<SavedDbConfig, AppError> {
+    let target = revert_target(data_dir).ok_or_else(|| {
+        AppError::Invalid("No previous database configuration or backup file is available.".into())
+    })?;
+
+    if target.engine == "postgres" {
+        let pool = connect_postgres(&target.url).await?;
+        pool.close().await;
+    } else {
+        let path = if target.path.trim().is_empty() {
+            data_dir.join("rustpress.db")
+        } else {
+            PathBuf::from(target.path.trim())
+        };
+        if !path.exists() {
+            return Err(AppError::Invalid(format!(
+                "Backup SQLite file ({}) no longer exists on disk.",
+                path.display()
+            )));
+        }
+        let pool = connect_sqlite_file(&path).await?;
+        pool.close().await;
+    }
+
+    let current_saved = load_saved_config(data_dir);
+    let now = crate::auth::now_rfc3339().unwrap_or_default();
+    let is_pg = crate::db::is_postgres();
+    let reverting_pending_only =
+        (target.engine == "sqlite" && !is_pg) || (target.engine == "postgres" && is_pg);
+
+    if reverting_pending_only {
+        if target.engine == "sqlite" {
+            let _ = std::fs::remove_file(config_path(data_dir));
+        } else {
+            save_config(data_dir, &target)?;
+        }
+        let _ = std::fs::remove_file(prev_config_path(data_dir));
+    } else {
+        if let Some(mut cur) = current_saved {
+            cur.saved_at = now.clone();
+            let _ = save_prev_config(data_dir, &cur);
+        } else {
+            let _ = save_prev_config(data_dir, &current_active_config(data_dir));
+        }
+        let mut next = target.clone();
+        next.saved_at = now;
+        save_config(data_dir, &next)?;
+    }
+
+    Ok(target)
+}
+
+pub fn fallback_on_boot_failure(data_dir: &Path) -> Option<String> {
+    if !config_path(data_dir).exists() {
+        return None;
+    }
+    if let Some(prev) = load_prev_config(data_dir) {
+        let label = describe_config(&prev, data_dir);
+        let _ = save_config(data_dir, &prev);
+        let _ = std::fs::remove_file(prev_config_path(data_dir));
+        return Some(label);
+    }
+    let _ = std::fs::remove_file(config_path(data_dir));
+    Some(format!(
+        "default SQLite ({})",
+        data_dir.join("rustpress.db").display()
+    ))
 }
 
 pub fn mask_postgres_url(url: &str) -> String {
@@ -567,12 +730,16 @@ pub async fn migrate_to_postgres(
     let dst = initialize_postgres(pg_url).await?;
     let (tables_copied, rows_copied) = copy_all_tables(src, &dst, true).await?;
     dst.close().await;
+    let prev = current_active_config(data_dir);
+    save_prev_config(data_dir, &prev)?;
+    let saved_at = crate::auth::now_rfc3339().unwrap_or_default();
     save_config(
         data_dir,
         &SavedDbConfig {
             engine: "postgres".into(),
             url: pg_url.trim().to_string(),
             path: String::new(),
+            saved_at,
         },
     )?;
     Ok(MigrationReport {
@@ -591,12 +758,16 @@ pub async fn migrate_to_sqlite(
     let dst = initialize_sqlite(sqlite_path).await?;
     let (tables_copied, rows_copied) = copy_all_tables(src, &dst, false).await?;
     dst.close().await;
+    let prev = current_active_config(data_dir);
+    save_prev_config(data_dir, &prev)?;
+    let saved_at = crate::auth::now_rfc3339().unwrap_or_default();
     save_config(
         data_dir,
         &SavedDbConfig {
             engine: "sqlite".into(),
             url: String::new(),
             path: sqlite_path.to_string_lossy().to_string(),
+            saved_at,
         },
     )?;
     Ok(MigrationReport {

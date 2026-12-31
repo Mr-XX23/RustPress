@@ -43,8 +43,20 @@
           <th scope="row" data-label="Setting">Next-boot config (<code>data/db.json</code>)</th>
           <td data-label="Value"><code>{{ saved_engine }}</code></td>
           <td data-label="Status">
-            {% if (saved_engine == "postgres" && !is_postgres) || (saved_engine == "sqlite" && is_postgres) %}
-            <span class="badge draft">Restart to activate</span>
+            {% if needs_restart %}
+            <div class="db-status-actions">
+              <span class="badge draft">Restart to activate</span>
+              <form method="post" action="/admin/database/restart" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn-compact">Restart server now</button>
+              </form>
+              {% if has_revert_target %}
+              <form method="post" action="/admin/database/revert" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="secondary btn-compact">Cancel</button>
+              </form>
+              {% endif %}
+            </div>
             {% else %}
             <span class="badge published">Active</span>
             {% endif %}
@@ -97,8 +109,29 @@
   </section>
   {% endif %}
 
+  {% if has_revert_target %}
   <section class="panel">
-    <h2>Supported Engines</h2>
-    <p class="muted">RustPress natively ships with zero-config <strong>SQLite</strong> and production <strong>PostgreSQL</strong> drivers with automatic schema parity and one-click bidirectional migration. MySQL is not currently compiled into the binary; use SQLite for single-node sites or PostgreSQL for multi-worker / high-concurrency deployments.</p>
+    <div>
+      <h2>Revert &amp; Rollback</h2>
+      <p class="muted">Hit an issue after migrating? Your previous database was never deleted. Revert verifies connectivity first, restores <code>data/db.json</code> back to <strong>{{ revert_target_label }}</strong>{% if !revert_saved_at.is_empty() %} (snapshot from {{ revert_saved_at }}){% endif %}, and switches RustPress back without modifying your data.</p>
+    </div>
+    <div class="panel-foot-actions">
+      <form method="post" action="/admin/database/revert" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="restart_now" value="0">
+        <button type="submit" class="secondary">Revert config only</button>
+      </form>
+      <form method="post" action="/admin/database/revert" class="inline-form" data-confirm-form="Revert RustPress back to {{ revert_target_label }} and restart immediately?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="restart_now" value="1">
+        <button type="submit" class="danger">Revert to {{ revert_target_engine }} &amp; restart now</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Supported Engines &amp; Safety</h2>
+    <p class="muted">RustPress natively ships with zero-config <strong>SQLite</strong> and production <strong>PostgreSQL</strong> drivers with automatic schema parity, one-click live reload, and automatic boot failsafe rollback if a configured database becomes unreachable. MySQL is not currently compiled into the binary.</p>
   </section>
 {% endblock %}

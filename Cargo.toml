@@ -1,6 +1,6 @@
 [package]
 name = "rustpress"
-version = "2.8.0"
+version = "2.8.1"
 edition = "2024"
 
 [dependencies]
@@ -19,7 +19,7 @@ sha2 = "0.11.3"
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "postgres", "any", "migrate"] }
 thiserror = "2.0.24"
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
-tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "fs", "signal"] }
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "fs", "signal", "sync", "time"] }
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

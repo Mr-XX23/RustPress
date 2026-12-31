@@ -9,7 +9,7 @@ use crate::auth;
 use crate::content;
 use crate::error::AppError;
 
-pub fn spawn(pool: Pool, data_dir: PathBuf) {
+pub fn spawn(pool: Pool, data_dir: PathBuf) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
         loop {
@@ -18,7 +18,7 @@ pub fn spawn(pool: Pool, data_dir: PathBuf) {
                 tracing::error!(error = %err, "scheduler tick failed");
             }
         }
-    });
+    })
 }
 
 pub async fn tick(pool: &Pool, data_dir: &std::path::Path) -> Result<(), AppError> {

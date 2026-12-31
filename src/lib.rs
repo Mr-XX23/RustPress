@@ -33,12 +33,14 @@ pub mod users;
 pub mod visual;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::db::Pool;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use axum::routing::{get, post};
+use tokio::sync::Notify;
 use tower_http::trace::TraceLayer;
 
 use crate::config::Config;
@@ -54,6 +56,7 @@ pub struct AppState {
     pub themes_dir: PathBuf,
     pub update_url: String,
     pub limits: crate::limits::RateLimits,
+    pub restart: Arc<Notify>,
 }
 
 pub async fn build_state(config: Config) -> Result<AppState, AppError> {
@@ -71,6 +74,7 @@ pub async fn build_state(config: Config) -> Result<AppState, AppError> {
         themes_dir,
         update_url,
         limits: crate::limits::RateLimits::default(),
+        restart: Arc::new(Notify::new()),
     })
 }
 
@@ -479,6 +483,8 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/database", get(routes::database::index))
         .route("/admin/database/test", post(routes::database::test_target))
         .route("/admin/database/migrate", post(routes::database::migrate))
+        .route("/admin/database/restart", post(routes::database::restart))
+        .route("/admin/database/revert", post(routes::database::revert))
         .route("/admin/activity", get(routes::operate::activity_log))
         .route(
             "/admin/plugins",

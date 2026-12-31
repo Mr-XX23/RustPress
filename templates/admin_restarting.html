@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" class="admin-root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="2;url={{ redirect_to }}">
+  <script src="/static/theme.js"></script>
+  <link rel="preload" href="/static/fonts/plus-jakarta.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/admin.css?v=2.8.1">
+  <title>{{ heading }} · RustPress</title>
+</head>
+<body class="admin-body auth-body">
+  <main class="auth-wrap">
+    <section class="panel restart-card" role="status" aria-live="polite">
+      <div class="restart-spinner" aria-hidden="true"></div>
+      <h1>{{ heading }}</h1>
+      <p class="muted">{{ detail }}</p>
+      <p class="hint"><a href="{{ redirect_to }}">Click here if you are not redirected automatically.</a></p>
+    </section>
+  </main>
+</body>
+</html>

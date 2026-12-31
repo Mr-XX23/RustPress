@@ -1345,6 +1345,7 @@ async fn rusto_studio_motion_states_and_react_native_export() {
     assert_eq!(report.tables_copied, 27);
     assert_eq!(report.rows_copied, src_rows);
     assert!(dir.join("db.json").exists());
+    assert!(dir.join("db.prev.json").exists());
     let cloned_pool = rustpress::db_migrate::connect_sqlite_file(&clone_db)
         .await
         .unwrap();
@@ -1355,6 +1356,29 @@ async fn rusto_studio_motion_states_and_react_native_export() {
         src_rows
     );
     cloned_pool.close().await;
+
+    // v2.8.1: One-click revert & live engine restart route
+    let reverted = rustpress::db_migrate::revert_to_previous(&dir)
+        .await
+        .unwrap();
+    assert_eq!(reverted.engine, "sqlite");
+
+    let restart_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/database/restart")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from(format!("csrf_token={csrf}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restart_resp.status(), StatusCode::OK);
+    let restart_html = body_string(restart_resp).await;
+    assert!(restart_html.contains("url=/admin/database?restarted=1"));
 
     let _ = std::fs::remove_dir_all(dir);
 }
